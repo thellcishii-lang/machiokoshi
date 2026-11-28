@@ -9,6 +9,7 @@ import {
   isCouponCapReached,
   memberIdForDevice,
   memberIdForPhone,
+  parseCouponApprovalStatus,
   parseCouponIssuedBy,
   parseExhibitorKind,
   tallyClaimsByCoupon,
@@ -27,6 +28,7 @@ const couponA: EventCoupon = {
   issuedBy: 'admin',
   paymentPending: false,
   feeAmount: null,
+  approvalStatus: 'approved',
 };
 const couponB: EventCoupon = {
   id: 'coupon-b',
@@ -41,6 +43,7 @@ const couponB: EventCoupon = {
   issuedBy: 'admin',
   paymentPending: false,
   feeAmount: null,
+  approvalStatus: 'approved',
 };
 const claimedClaim: Pick<EventClaim, 'status'> = { status: 'claimed' };
 const redeemedClaim: Pick<EventClaim, 'status'> = { status: 'redeemed' };
@@ -186,5 +189,17 @@ describe('parseCouponIssuedBy（クーポンの発行元）', () => {
     expect(parseCouponIssuedBy(undefined)).toBe('admin');
     expect(parseCouponIssuedBy(null)).toBe('admin');
     expect(parseCouponIssuedBy('other')).toBe('admin');
+  });
+});
+
+describe('parseCouponApprovalStatus（クーポンの承認状態）', () => {
+  it("'pending' / 'rejected' を読み、それ以外は承認済みに倒す", () => {
+    expect(parseCouponApprovalStatus('pending')).toBe('pending');
+    expect(parseCouponApprovalStatus('rejected')).toBe('rejected');
+    expect(parseCouponApprovalStatus('approved')).toBe('approved');
+    // 旧ドキュメント（項目なし）は承認済み（従来どおり公開されていた）
+    expect(parseCouponApprovalStatus(undefined)).toBe('approved');
+    expect(parseCouponApprovalStatus(null)).toBe('approved');
+    expect(parseCouponApprovalStatus('other')).toBe('approved');
   });
 });
