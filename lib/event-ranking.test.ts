@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildRanking,
   filterReviewsInPeriod,
+  monthKeyOf,
+  monthPeriodJst,
+  previousMonthPeriodJst,
   previousWeekPeriodJst,
   weekKeyOf,
   weekPeriodJst,
@@ -185,5 +188,44 @@ describe('buildRanking', () => {
 
   it('対象が無ければ空配列', () => {
     expect(buildRanking([], exhibitors, 3)).toEqual([]);
+  });
+});
+
+describe('monthPeriodJst', () => {
+  it('月初・月末を返す（30日の月）', () => {
+    const period = monthPeriodJst(new Date('2026-11-18T12:00:00+09:00'));
+    expect(period).toEqual({ start: '2026-11-01', end: '2026-11-30' });
+  });
+
+  it('31日の月', () => {
+    const period = monthPeriodJst(new Date('2026-12-01T00:00:00+09:00'));
+    expect(period).toEqual({ start: '2026-12-01', end: '2026-12-31' });
+  });
+
+  it('2月（平年）', () => {
+    const period = monthPeriodJst(new Date('2026-02-10T12:00:00+09:00'));
+    expect(period).toEqual({ start: '2026-02-01', end: '2026-02-28' });
+  });
+
+  it('UTC では月末でも JST で月初なら新しい月になる', () => {
+    // 2026-11-30T16:00Z = JST 2026-12-01 01:00
+    const period = monthPeriodJst(new Date('2026-11-30T16:00:00Z'));
+    expect(period).toEqual({ start: '2026-12-01', end: '2026-12-31' });
+  });
+});
+
+describe('previousMonthPeriodJst', () => {
+  it('先月の月初・月末を返す', () => {
+    const period = previousMonthPeriodJst(new Date('2026-11-18T12:00:00+09:00'));
+    expect(period).toEqual({ start: '2026-10-01', end: '2026-10-31' });
+  });
+
+  it('年跨ぎ: 1月なら前年12月', () => {
+    const period = previousMonthPeriodJst(new Date('2027-01-01T00:00:00+09:00'));
+    expect(period).toEqual({ start: '2026-12-01', end: '2026-12-31' });
+  });
+
+  it('monthKey は期間開始日', () => {
+    expect(monthKeyOf({ start: '2026-10-01', end: '2026-10-31' })).toBe('2026-10-01');
   });
 });

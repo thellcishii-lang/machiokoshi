@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   listLiveEvents: vi.fn(),
   processDueCampaigns: vi.fn(),
   ensurePreviousWeekRanking: vi.fn(),
+  ensurePreviousMonthRanking: vi.fn(),
   recordTickRun: vi.fn(),
   dispatchOperatorAlerts: vi.fn(),
   flushSmsUsageReports: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('@/lib/event-push', () => ({
 }));
 vi.mock('@/lib/event-ranking', () => ({
   ensurePreviousWeekRanking: mocks.ensurePreviousWeekRanking,
+  ensurePreviousMonthRanking: mocks.ensurePreviousMonthRanking,
 }));
 vi.mock('@/lib/tick-runs', () => ({ recordTickRun: mocks.recordTickRun }));
 vi.mock('@/lib/monitoring', () => ({
@@ -47,6 +49,7 @@ beforeEach(() => {
   mocks.listLiveEvents.mockResolvedValue(EVENTS);
   mocks.processDueCampaigns.mockResolvedValue(0);
   mocks.ensurePreviousWeekRanking.mockResolvedValue(false);
+  mocks.ensurePreviousMonthRanking.mockResolvedValue(false);
   mocks.recordTickRun.mockResolvedValue(undefined);
   mocks.dispatchOperatorAlerts.mockResolvedValue(undefined);
   mocks.flushSmsUsageReports.mockResolvedValue({ sent: 0, failed: 0, skipped: 0 });
