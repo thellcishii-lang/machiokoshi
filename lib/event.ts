@@ -96,6 +96,12 @@ export interface EventConfig {
    */
   rankingMinReviews: number;
   /**
+   * 特設サイトに表示するランキングの期間（週間／月間／両方／表示しない）。
+   * 管理人がプロジェクトごとに設定する。導入前に作られたプロジェクトには
+   * 項目自体が無いため、読み取り時は DEFAULT_RANKING_DISPLAY（週間）に倒す。
+   */
+  rankingDisplay: RankingDisplay;
+  /**
    * レビューの項目別評価の項目名（1〜REVIEW_CATEGORY_MAX_COUNT 件）。
    * 管理人がプロジェクトごとに内容と数を変えられる。お客さんの書き込み
    * フォームはこの項目で星を付け、投稿されたレビューには投稿時点の
@@ -312,6 +318,7 @@ export interface CreateEventInput {
   stampRewardType?: StampRewardType;
   stampBenefitText?: string;
   rankingMinReviews?: number;
+  rankingDisplay?: RankingDisplay;
   reviewCategories?: string[];
   loginBonusEnabled?: boolean;
   loginBonusDays?: number;
@@ -656,6 +663,34 @@ export function parseRankingMinReviews(value: unknown): number {
   return isValidRankingMinReviews(value)
     ? (value as number)
     : DEFAULT_RANKING_MIN_REVIEWS;
+}
+
+/** 特設サイトに表示するランキングの期間。 */
+export type RankingDisplay = 'weekly' | 'monthly' | 'both' | 'none';
+
+/** ランキング表示設定の既定値（週間だけ表示）。 */
+export const DEFAULT_RANKING_DISPLAY: RankingDisplay = 'weekly';
+
+const RANKING_DISPLAY_VALUES: readonly string[] = [
+  'weekly',
+  'monthly',
+  'both',
+  'none',
+];
+
+/** ランキング表示設定として正しい値か。 */
+export function isValidRankingDisplay(value: unknown): boolean {
+  return typeof value === 'string' && RANKING_DISPLAY_VALUES.includes(value);
+}
+
+/**
+ * 保存済みのランキング表示設定を防御的に読む（読み取り用。throw しない）。
+ * 項目が無い旧プロジェクトや不正な値は DEFAULT_RANKING_DISPLAY に倒す。
+ */
+export function parseRankingDisplay(value: unknown): RankingDisplay {
+  return isValidRankingDisplay(value)
+    ? (value as RankingDisplay)
+    : DEFAULT_RANKING_DISPLAY;
 }
 
 /** レビューの項目別評価の項目数の下限・上限（件）。 */

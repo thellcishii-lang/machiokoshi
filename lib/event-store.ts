@@ -16,9 +16,11 @@ import {
   EventConfig,
   MAX_COUPONS_PER_EVENT,
   isValidResetTime,
+  DEFAULT_RANKING_DISPLAY,
   DEFAULT_RANKING_MIN_REVIEWS,
   DEFAULT_STAMP_GOAL_COUNT,
   EVENT_SUBCOLLECTIONS,
+  isValidRankingDisplay,
   isValidRankingMinReviews,
   isValidStampGoalCount,
   normalizeEventLinks,
@@ -28,6 +30,7 @@ import {
   normalizeTopPlacementEnabled,
   normalizeTopPlacementPrice,
   parseEventLinks,
+  parseRankingDisplay,
   parseRankingMinReviews,
   parseReviewCategories,
   parseStampBenefitText,
@@ -97,6 +100,7 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     stampBenefitText: parseStampBenefitText(data.stampBenefitText),
     // ランキングの最低レビュー件数も同様に既定値に倒す
     rankingMinReviews: parseRankingMinReviews(data.rankingMinReviews),
+    rankingDisplay: parseRankingDisplay(data.rankingDisplay),
     // レビューの項目別評価の項目も同様に既定値（従来の4項目）に倒す
     reviewCategories: parseReviewCategories(data.reviewCategories),
     // 主催者リンクは導入前のイベントには項目自体が無い
@@ -151,6 +155,12 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     throw new Error('ランキングの最低レビュー件数は1〜20の整数で指定してください');
   }
   if (
+    input.rankingDisplay !== undefined &&
+    !isValidRankingDisplay(input.rankingDisplay)
+  ) {
+    throw new Error('ランキングの表示設定が不正です');
+  }
+  if (
     input.loginBonusDays !== undefined &&
     !isValidLoginBonusDays(input.loginBonusDays)
   ) {
@@ -200,6 +210,7 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     stampRewardType,
     stampBenefitText,
     rankingMinReviews: input.rankingMinReviews ?? DEFAULT_RANKING_MIN_REVIEWS,
+    rankingDisplay: input.rankingDisplay ?? DEFAULT_RANKING_DISPLAY,
     reviewCategories: normalizeReviewCategories(input.reviewCategories),
     links: normalizeEventLinks(input.links),
     // 特設サイトの表示内容は作成時点では未設定（編集画面で後から設定する）
@@ -385,6 +396,7 @@ export type UpdateEventInput = Partial<
     | 'stampRewardType'
     | 'stampBenefitText'
     | 'rankingMinReviews'
+    | 'rankingDisplay'
     | 'reviewCategories'
     | 'links'
     | 'siteDescription'
@@ -438,6 +450,12 @@ export async function updateEvent(
     !isValidRankingMinReviews(patch.rankingMinReviews)
   ) {
     throw new Error('ランキングの最低レビュー件数は1〜20の整数で指定してください');
+  }
+  if (
+    patch.rankingDisplay !== undefined &&
+    !isValidRankingDisplay(patch.rankingDisplay)
+  ) {
+    throw new Error('ランキングの表示設定が不正です');
   }
   // 達成特典は種類と内容を正規化する。組み合わせ（benefit なら内容必須）は
   // 片方だけの更新でも保存済みのもう片方と突き合わせて検証する。

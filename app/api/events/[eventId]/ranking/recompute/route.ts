@@ -8,7 +8,9 @@ import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
 import { db } from '@/lib/firebase-admin';
 import {
+  computeMonthlyRanking,
   computeWeeklyRanking,
+  previousMonthPeriodJst,
   previousWeekPeriodJst,
   weekPeriodJst,
   type WeekPeriod,
@@ -61,5 +63,12 @@ export async function POST(
     period,
     guard.event.rankingMinReviews,
   );
-  return NextResponse.json({ ranking });
+  // 月間も「直近で完了した月」をあわせて再計算する（表示切替に備える）。
+  const monthlyRanking = await computeMonthlyRanking(
+    db,
+    eventId,
+    previousMonthPeriodJst(new Date()),
+    guard.event.rankingMinReviews,
+  );
+  return NextResponse.json({ ranking, monthlyRanking });
 }

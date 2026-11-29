@@ -1,5 +1,5 @@
 // lib/event-ranking.ts
-// Push-taro 町おこし の週次ランキング基盤（events/{eventId} 配下）。
+// Push-taro 町おこし の週次・月間ランキング基盤（events/{eventId} 配下）。
 //
 // - 集計期間は週次（JST の月曜〜日曜）。対象は、その週に投稿された
 //   可視レビュー（visible）だけ。決め方（Ishii 決定）: 平均星で順位を
@@ -281,5 +281,175 @@ export async function ensurePreviousWeekRanking(
   const existing = await getStoredRanking(db, event.id, weekKeyOf(period));
   if (existing) return false;
   await computeWeeklyRanking(db, event.id, period, event.rankingMinReviews);
+  return true;
+}
+
+// ─── 月間ランキング ───
+// 集計ルールは週次と同じ（期間内の可視レビューを平均星で順位付けし、
+// 最低レビュー件数に届いた参加店だけを対象にする）。保存先は
+// monthlyRankings/{monthKey}（monthKey = 期間開始日 'YYYY-MM-01'）。
+// 表示する期間（週間／月間／両方／なし）は EventConfig.rankingDisplay で
+// 管理人が選ぶ。集計自体は表示設定に関係なく両方とも行う。
+
+/** 月の期間（JST の日付）。start が1日、end が末日。 */
+export interface MonthPeriod {
+  start: string;
+  end: string;
+}
+
+export interface MonthlyRanking {
+  /** 期間開始日（ドキュメントID） */
+  monthKey: string;
+  periodStart: string;
+  periodEnd: string;
+  entries: RankingEntry[];
+  computedAt: string | null;
+}
+
+/** 月間ランキングの保存先コレクション名。 */
+export const EVENT_MONTHLY_RANKINGS_COLLECTION = 'monthlyRankings';
+
+/** その日を含む月（JST）の期間。 */
+export function monthPeriodJst(date: Date): MonthPeriod {
+  const today = jstDateString(date);
+  const start = `${today.slice(0, 7)}-01`;
+  const [year, month] = start.split('-').map(Number);
+  // Date.UTC の月は 0 始まりなので、month（1 始まり）をそのまま渡すと翌月になる。
+  const nextMonthStart = new Date(Date.UTC(year, month, 1))
+    .toISOString()
+    .slice(0, 10);
+  return { start, end: addDays(nextMonthStart, -1) };
+}
+
+/** 直近で完了した月（先月）の期間。 */
+export function previousMonthPeriodJst(date: Date): MonthPeriod {
+  const current = monthPeriodJst(date);
+  const prevMonthEnd = addDays(current.start, -1);
+  return monthPeriodJst(new Date(`${prevMonthEnd}T00:00:00+09:00`));
+}
+
+/** 月間ランキングのドキュメントID（期間開始日）。 */
+export function monthKeyOf(period: MonthPeriod): string {
+  return period.start;
+}
+
+function monthlyRankingsRef(db: Firestore, eventId: string) {
+  return db
+    .collection('events')
+    .doc(eventId)
+    .collection(EVENT_MONTHLY_RANKINGS_COLLECTION);
+}
+
+function mapMonthlyRanking(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): MonthlyRanking {
+  const rawEntries = Array.isArray(data.entries) ? data.entries : [];
+  const entries: RankingEntry[] = rawEntries
+    .filter(
+      (entry): entry is Record<string, unknown> =>
+        typeof entry === 'object' && entry !== null,
+    )
+    .map((entry) => ({
+      exhibitorId: String(entry.exhibitorId ?? ''),
+      exhibitorName: String(entry.exhibitorName ?? ''),
+      avgStars: typeof entry.avgStars === 'number' ? entry.avgStars : 0,
+      reviewCount: typeof entry.reviewCount === 'number' ? entry.reviewCount : 0,
+    }));
+  return {
+    monthKey: id,
+    periodStart: String(data.periodStart ?? id),
+    periodEnd: String(data.periodEnd ?? ''),
+    entries,
+    computedAt: toIsoString(data.computedAt),
+  };
+}
+
+/**
+ * 月間ランキングを計算して保存する（冪等: 同じ月は同じ内容で上書き）。
+ * 対象レビューが無ければ entries は空で保存する（週次と同じ扱い）。
+ */
+export async function computeMonthlyRanking(
+  db: Firestore,
+  eventId: string,
+  period: MonthPeriod,
+  minCount: number,
+): Promise<MonthlyRanking> {
+  const [reviews, exhibitorsSnap] = await Promise.all([
+    listAllReviews(db, eventId),
+    db
+      .collection('events')
+      .doc(eventId)
+      .collection(EVENT_EXHIBITORS_COLLECTION)
+      .get(),
+  ]);
+  const exhibitors = exhibitorsSnap.docs
+    // 協賛（広告専用）アカウントはランキングの対象にしない
+    .filter((doc) => parseExhibitorKind(doc.data().kind) === 'shop')
+    .map((doc) => ({
+      id: doc.id,
+      name: String(doc.data().name ?? ''),
+    }));
+  const entries = buildRanking(
+    filterReviewsInPeriod(reviews, period),
+    exhibitors,
+    minCount,
+  );
+  const computedAt = new Date();
+  await monthlyRankingsRef(db, eventId)
+    .doc(monthKeyOf(period))
+    .set({
+      periodStart: period.start,
+      periodEnd: period.end,
+      entries,
+      computedAt: FieldValue.serverTimestamp(),
+    });
+  return {
+    monthKey: monthKeyOf(period),
+    periodStart: period.start,
+    periodEnd: period.end,
+    entries,
+    computedAt: computedAt.toISOString(),
+  };
+}
+
+/** 保存済み月間ランキングを1月分読む。無ければ null。 */
+export async function getStoredMonthlyRanking(
+  db: Firestore,
+  eventId: string,
+  monthKey: string,
+): Promise<MonthlyRanking | null> {
+  const snap = await monthlyRankingsRef(db, eventId).doc(monthKey).get();
+  if (!snap.exists) return null;
+  return mapMonthlyRanking(snap.id, snap.data()!);
+}
+
+/** 最新（期間開始日が一番新しい）の保存済み月間ランキング。無ければ null。 */
+export async function getLatestMonthlyRanking(
+  db: Firestore,
+  eventId: string,
+): Promise<MonthlyRanking | null> {
+  const snap = await monthlyRankingsRef(db, eventId)
+    .orderBy('periodStart', 'desc')
+    .limit(1)
+    .get();
+  if (snap.empty) return null;
+  const doc = snap.docs[0];
+  return mapMonthlyRanking(doc.id, doc.data());
+}
+
+/**
+ * 「直近で完了した月」の月間ランキングが未保存なら計算して保存する（tick 用）。
+ * 既に保存済みなら何もしない。計算したら true、済みなら false を返す。
+ */
+export async function ensurePreviousMonthRanking(
+  db: Firestore,
+  event: Pick<EventConfig, 'id' | 'rankingMinReviews'>,
+  now: Date,
+): Promise<boolean> {
+  const period = previousMonthPeriodJst(now);
+  const existing = await getStoredMonthlyRanking(db, event.id, monthKeyOf(period));
+  if (existing) return false;
+  await computeMonthlyRanking(db, event.id, period, event.rankingMinReviews);
   return true;
 }

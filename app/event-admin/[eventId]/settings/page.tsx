@@ -146,6 +146,9 @@ export default function EventSettingsAdminPage() {
   const [stampGoalMessage, setStampGoalMessage] = useState('');
   const [stampGoalSaving, setStampGoalSaving] = useState(false);
   const [rankingMinReviews, setRankingMinReviews] = useState(3);
+  const [rankingDisplay, setRankingDisplay] = useState<
+    'weekly' | 'monthly' | 'both' | 'none'
+  >('weekly');
   const [rankingMessage, setRankingMessage] = useState('');
   const [rankingSaving, setRankingSaving] = useState(false);
   const [reviewCategoryLabels, setReviewCategoryLabels] = useState<string[]>([
@@ -226,6 +229,14 @@ export default function EventSettingsAdminPage() {
       }
       if (typeof data.event?.rankingMinReviews === 'number') {
         setRankingMinReviews(data.event.rankingMinReviews);
+      }
+      if (
+        data.event?.rankingDisplay === 'weekly' ||
+        data.event?.rankingDisplay === 'monthly' ||
+        data.event?.rankingDisplay === 'both' ||
+        data.event?.rankingDisplay === 'none'
+      ) {
+        setRankingDisplay(data.event.rankingDisplay);
       }
       if (Array.isArray(data.event?.reviewCategories)) {
         const labels = data.event.reviewCategories.filter(
@@ -337,10 +348,18 @@ export default function EventSettingsAdminPage() {
     try {
       const data = await callApi(`/api/events/${eventId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ rankingMinReviews }),
+        body: JSON.stringify({ rankingMinReviews, rankingDisplay }),
       });
       if (typeof data.event?.rankingMinReviews === 'number') {
         setRankingMinReviews(data.event.rankingMinReviews);
+      }
+      if (
+        data.event?.rankingDisplay === 'weekly' ||
+        data.event?.rankingDisplay === 'monthly' ||
+        data.event?.rankingDisplay === 'both' ||
+        data.event?.rankingDisplay === 'none'
+      ) {
+        setRankingDisplay(data.event.rankingDisplay);
       }
       setRankingMessage(adminText(locale, 'rankingSaved'));
     } catch (e) {
@@ -763,6 +782,23 @@ export default function EventSettingsAdminPage() {
                   {n}
                 </option>
               ))}
+            </select>
+          </label>
+          <label style={{ ...labelStyle, marginTop: 16, marginBottom: 0 }}>
+            {adminText(locale, 'rankingDisplayLabel')}
+            <select
+              style={inputStyle}
+              value={rankingDisplay}
+              onChange={(e) =>
+                setRankingDisplay(
+                  e.target.value as 'weekly' | 'monthly' | 'both' | 'none',
+                )
+              }
+            >
+              <option value="weekly">{adminText(locale, 'rankingDisplayWeekly')}</option>
+              <option value="monthly">{adminText(locale, 'rankingDisplayMonthly')}</option>
+              <option value="both">{adminText(locale, 'rankingDisplayBoth')}</option>
+              <option value="none">{adminText(locale, 'rankingDisplayNone')}</option>
             </select>
           </label>
           <button

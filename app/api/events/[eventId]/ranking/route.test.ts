@@ -6,12 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getEvent: vi.fn(),
   getLatestRanking: vi.fn(),
+  getLatestMonthlyRanking: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
 vi.mock('@/lib/event-store', () => ({ getEvent: mocks.getEvent }));
 vi.mock('@/lib/event-ranking', () => ({
   getLatestRanking: mocks.getLatestRanking,
+  getLatestMonthlyRanking: mocks.getLatestMonthlyRanking,
 }));
 
 import { GET } from './route';
@@ -26,7 +28,8 @@ function callGet() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getEvent.mockResolvedValue({ id: EVENT_ID });
+  mocks.getEvent.mockResolvedValue({ id: EVENT_ID, rankingDisplay: 'weekly' });
+  mocks.getLatestMonthlyRanking.mockResolvedValue(null);
 });
 
 describe('GET /api/events/[eventId]/ranking', () => {
@@ -53,6 +56,8 @@ describe('GET /api/events/[eventId]/ranking', () => {
     expect(body.ranking.weekKey).toBe('2026-11-09');
     expect(body.ranking.entries).toHaveLength(1);
     expect(body.ranking.entries[0].reviewCount).toBe(6);
+    expect(body.monthlyRanking).toBeNull();
+    expect(body.rankingDisplay).toBe('weekly');
   });
 
   it('未計算なら ranking は null', async () => {
@@ -61,5 +66,6 @@ describe('GET /api/events/[eventId]/ranking', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.ranking).toBeNull();
+    expect(body.monthlyRanking).toBeNull();
   });
 });
