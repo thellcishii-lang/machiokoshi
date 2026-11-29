@@ -1,6 +1,8 @@
 // app/api/cron/event-tick/route.ts
-// Push-taro 町おこし の15分間隔スケジューラ。
-// 外部のスケジューラ（Cloud Scheduler 等）から15分ごとに叩く前提。
+// Push-taro 町おこし の毎分スケジューラ。
+// 外部のスケジューラ（Cloud Scheduler 等）から毎分叩く前提。
+// 予約配信を指定時刻（分単位）に送るため毎分実行にしている。
+// ランキング補完など他の役割は冪等で、毎分回しても重複処理にはならない。
 //
 // 町おこしのプロジェクトは常設のため、EVENT にあった終了処理（データ消去）と
 // 日次リセットは行わない。tick の役割は3つ:
@@ -16,7 +18,10 @@ import { isValidCronRequest } from '@/lib/cron-auth';
 import { db } from '@/lib/firebase-admin';
 import { listLiveEvents } from '@/lib/event-store';
 import { processDueCampaigns } from '@/lib/event-push';
-import { ensurePreviousWeekRanking } from '@/lib/event-ranking';
+import {
+  ensurePreviousMonthRanking,
+  ensurePreviousWeekRanking,
+} from '@/lib/event-ranking';
 import { recordTickRun, type TickRunInput } from '@/lib/tick-runs';
 import { dispatchOperatorAlerts } from '@/lib/monitoring';
 import { flushSmsUsageReports } from '@/lib/sms-mirror';
@@ -64,6 +69,7 @@ export async function GET(req: Request) {
       // 配信結果や、他プロジェクトの処理には影響させない。
       try {
         await ensurePreviousWeekRanking(db, event, now);
+        await ensurePreviousMonthRanking(db, event, now);
       } catch (error) {
         errors.push({
           eventId: event.id,
