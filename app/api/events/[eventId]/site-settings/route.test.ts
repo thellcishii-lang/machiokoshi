@@ -34,6 +34,7 @@ const EVENT = {
   siteIconUrl: 'https://example.com/icon.png',
   themeColor: '#6f7d3c',
   siteNotes: [],
+  topBlocks: [{ type: 'text', text: '説明文' }],
   topPlacementEnabled: false,
   topPlacementPrice: null,
 };
@@ -78,6 +79,13 @@ describe('GET /api/events/[eventId]/site-settings', () => {
     expect(body.gourmetDefinition).toBe(
       '地元産野菜を使うこと。\n味噌ベースのルー。',
     );
+  });
+
+  it('現在のトップの説明ブロックを含めて返す', async () => {
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.topBlocks).toEqual([{ type: 'text', text: '説明文' }]);
   });
 
   it('現在のトップ画像（スクラブ）を含めて返す', async () => {
@@ -128,6 +136,57 @@ describe('PUT /api/events/[eventId]/site-settings', () => {
       mode: 'scrub',
       images: ['https://example.com/a.jpg', 'https://example.com/b.jpg'],
     });
+  });
+
+  it('トップの説明ブロックを保存し、そのまま返す（往復）', async () => {
+    const response = await callPut({
+      siteDescription: '',
+      heroImageUrl: null,
+      siteIconUrl: null,
+      siteNotes: [],
+      topBlocks: [
+        { type: 'heading-text', level: 3, heading: ' 参加方法 ', text: '本文' },
+        { type: 'link', label: 'ルールを見る', pageId: 'page-1' },
+      ],
+      topPlacementEnabled: false,
+      topPlacementPrice: null,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        topBlocks: [
+          { type: 'heading-text', level: 3, heading: '参加方法', text: '本文' },
+          { type: 'link', label: 'ルールを見る', pageId: 'page-1' },
+        ],
+      }),
+    );
+    const body = await response.json();
+    expect(body.topBlocks).toEqual([
+      { type: 'heading-text', level: 3, heading: '参加方法', text: '本文' },
+      { type: 'link', label: 'ルールを見る', pageId: 'page-1' },
+    ]);
+  });
+
+  it('リンクブロックのリンク先が両方あると 400 で、保存しない', async () => {
+    const response = await callPut({
+      siteDescription: '',
+      heroImageUrl: null,
+      siteIconUrl: null,
+      siteNotes: [],
+      topBlocks: [
+        {
+          type: 'link',
+          label: 'リンク',
+          pageId: 'page-1',
+          url: 'https://example.com/',
+        },
+      ],
+      topPlacementEnabled: false,
+      topPlacementPrice: null,
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
   });
 
   it('トップ画像が8枚なら 400 で、保存しない', async () => {

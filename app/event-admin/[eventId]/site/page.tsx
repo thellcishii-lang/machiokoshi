@@ -5,7 +5,8 @@
 // 本家（push-taro.com）上の特設サイトに表示される、プロジェクトごとの
 // 紹介文・ご当地グルメの定義・ヒーロー画像・トップ画像の見せ方
 // （スクラブ、最大7枚）・アイコン・テーマカラー・
-// 追加事項（タイトル＋本文、最大5件）を編集する。
+// 追加事項（タイトル＋本文、最大5件）・トップの説明ブロックを編集する。
+// 説明ページ（ルールページ等）は別画面（./pages）で管理する。
 // あわせて、トップ掲載（先頭5枠）課金の ON/OFF と月額料金もここで設定する。
 // 保存先はプロジェクトドキュメントのトップレベル項目で、読み書きは
 // /api/events/{eventId}/site-settings、画像アップロードは
@@ -37,6 +38,7 @@ import { adminText, uiText } from '@/lib/ui-text';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
+import { BlockEditor, type BlockEditorPageOption } from './BlockEditor';
 import { specialSiteUrl } from '@/lib/special-site';
 import { eventShopApplyUrl } from '@/lib/app-origin';
 import {
@@ -46,6 +48,7 @@ import {
   MAX_SITE_NOTE_TITLE_LENGTH,
   MAX_SITE_NOTES,
   MAX_TOP_VISUAL_IMAGES,
+  type SiteBlock,
   type SiteNote,
   type TopVisualMode,
 } from '@/lib/event-site';
@@ -176,6 +179,10 @@ export default function SiteEditAdminPage() {
   const [themeColor, setThemeColor] = useState<string | null>(null);
   const [themeColorHex, setThemeColorHex] = useState('');
   const [notes, setNotes] = useState<SiteNote[]>([{ title: '', body: '' }]);
+  // トップの説明エリアに出すブロック列（初詣・スタンプラリーと共通の形）。
+  const [topBlocks, setTopBlocks] = useState<SiteBlock[]>([]);
+  // リンクブロックのリンク先候補（このプロジェクトの説明ページ）。
+  const [pageOptions, setPageOptions] = useState<BlockEditorPageOption[]>([]);
   const [topPlacementEnabled, setTopPlacementEnabled] = useState(false);
   const [topPlacementPrice, setTopPlacementPrice] = useState('');
   const [adsEnabled, setAdsEnabled] = useState(false);
@@ -229,10 +236,25 @@ export default function SiteEditAdminPage() {
   const loadSettings = useCallback(async () => {
     if (!user) return;
     try {
-      const [eventData, siteData] = await Promise.all([
+      const [eventData, siteData, pagesData] = await Promise.all([
         callApi(`/api/events/${eventId}`).catch(() => null),
         callApi(`/api/events/${eventId}/site-settings`),
+        callApi(`/api/events/${eventId}/site-pages`).catch(() => null),
       ]);
+      setPageOptions(
+        Array.isArray(pagesData?.pages)
+          ? pagesData.pages
+              .filter(
+                (page: { id?: unknown; title?: unknown }) =>
+                  typeof page?.id === 'string' &&
+                  typeof page?.title === 'string',
+              )
+              .map((page: { id: string; title: string }) => ({
+                id: page.id,
+                title: page.title,
+              }))
+          : [],
+      );
       if (typeof eventData?.event?.name === 'string') {
         setEventName(eventData.event.name);
       }
@@ -270,6 +292,11 @@ export default function SiteEditAdminPage() {
         ? siteData.siteNotes
         : [];
       setNotes(loadedNotes.length > 0 ? loadedNotes : [{ title: '', body: '' }]);
+      setTopBlocks(
+        Array.isArray(siteData.topBlocks)
+          ? (siteData.topBlocks as SiteBlock[])
+          : [],
+      );
       setTopPlacementEnabled(siteData.topPlacementEnabled === true);
       setTopPlacementPrice(
         typeof siteData.topPlacementPrice === 'number'
@@ -323,7 +350,7 @@ export default function SiteEditAdminPage() {
   // URL はフォーム状態にだけ入れる。公開ページへの反映は「保存する」時点。
   const uploadSiteImage = async (
     file: File,
-    kind: 'hero' | 'icon' | 'scrub',
+    kind: 'hero' | 'icon' | 'scrub' | 'block',
   ): Promise<string> => {
     if (!user) throw new Error(adminText(locale, 'heroImageUploadFailed'));
     const idToken = await user.getIdToken();
@@ -341,6 +368,10 @@ export default function SiteEditAdminPage() {
     }
     return data.url as string;
   };
+
+  // 説明ブロックの画像アップロード（BlockEditor の uploadImage 用）。
+  const uploadBlockImage = async (file: File): Promise<string> =>
+    uploadSiteImage(file, 'block');
 
   const handleImageSelected = async (files: FileList | null) => {
     const file = files?.[0];
@@ -454,6 +485,7 @@ export default function SiteEditAdminPage() {
           siteIconUrl,
           themeColor,
           siteNotes: notes,
+          topBlocks,
           topPlacementEnabled,
           topPlacementPrice: priceText === '' ? null : Number(priceText),
           adsEnabled,
@@ -499,6 +531,9 @@ export default function SiteEditAdminPage() {
         ? data.siteNotes
         : [];
       setNotes(savedNotes.length > 0 ? savedNotes : [{ title: '', body: '' }]);
+      setTopBlocks(
+        Array.isArray(data.topBlocks) ? (data.topBlocks as SiteBlock[]) : [],
+      );
       setTopPlacementEnabled(data.topPlacementEnabled === true);
       setTopPlacementPrice(
         typeof data.topPlacementPrice === 'number'
@@ -797,6 +832,37 @@ export default function SiteEditAdminPage() {
             </button>
           )}
           {scrubMessage && <p style={adminFeedbackStyle}>{scrubMessage}</p>}
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'topBlocksLabel')}</h2>
+        <p style={noteTextStyle}>{adminText(locale, 'topBlocksNote')}</p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <BlockEditor
+            blocks={topBlocks}
+            locale={locale}
+            pages={pageOptions}
+            uploadImage={uploadBlockImage}
+            onChange={setTopBlocks}
+          />
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'sitePagesTitle')}</h2>
+        <p style={noteTextStyle}>{adminText(locale, 'sitePagesSectionNote')}</p>
+        <div style={{ marginTop: 12 }}>
+          <a
+            href={`/event-admin/${eventId}/site/pages`}
+            style={{
+              ...secondaryButtonStyle,
+              display: 'inline-block',
+              textDecoration: 'none',
+            }}
+          >
+            {adminText(locale, 'sitePagesLink')}
+          </a>
         </div>
       </section>
 

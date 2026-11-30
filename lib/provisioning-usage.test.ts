@@ -32,6 +32,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
     siteIconUrl: null,
     themeColor: null,
     siteNotes: [],
+    topBlocks: [],
     topPlacementEnabled: false,
     topPlacementPrice: null,
     loginBonusEnabled: false,

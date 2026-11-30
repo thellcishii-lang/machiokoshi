@@ -2,7 +2,8 @@
 // 特設サイト（本家上の公開ページ）の表示内容の取得・保存（管理人本人だけ）。
 // 保存先はプロジェクトドキュメントのトップレベル項目
 // （siteDescription / gourmetDefinition / heroImageUrl / topVisual /
-// siteIconUrl / themeColor / siteNotes / topPlacementEnabled / topPlacementPrice /
+// siteIconUrl / themeColor / siteNotes / topBlocks /
+// topPlacementEnabled / topPlacementPrice /
 // adsEnabled / adsSlots / adsPrice / couponIssuePrice / pushPrice /
 // shopMonthlyPrice）。
 // 検証・正規化は lib/event-site.ts と lib/event.ts の純粋関数に寄せ、
@@ -14,6 +15,7 @@ import { isAdsActionAllowed, resolveAdsOptionEnabled } from '@/lib/event-ads';
 import {
   normalizeGourmetDefinition,
   normalizeHeroImageUrl,
+  normalizeSiteBlocks,
   normalizeSiteDescription,
   normalizeSiteIconUrl,
   normalizeSiteNotes,
@@ -68,6 +70,7 @@ function currentSettings(event: {
   siteIconUrl: string | null;
   themeColor: string | null;
   siteNotes: SiteSettings['siteNotes'];
+  topBlocks: SiteSettings['topBlocks'];
   topPlacementEnabled: boolean;
   topPlacementPrice: number | null;
   adsEnabled: boolean;
@@ -85,6 +88,7 @@ function currentSettings(event: {
     siteIconUrl: event.siteIconUrl,
     themeColor: event.themeColor,
     siteNotes: event.siteNotes,
+    topBlocks: event.topBlocks,
     topPlacementEnabled: event.topPlacementEnabled,
     topPlacementPrice: event.topPlacementPrice,
     adsEnabled: event.adsEnabled,
@@ -137,6 +141,7 @@ export async function PUT(
       siteIconUrl: normalizeSiteIconUrl(body.siteIconUrl),
       themeColor: normalizeThemeColor(body.themeColor),
       siteNotes: normalizeSiteNotes(body.siteNotes),
+      topBlocks: normalizeSiteBlocks(body.topBlocks),
       topPlacementEnabled: normalizeTopPlacementEnabled(
         body.topPlacementEnabled,
       ),
