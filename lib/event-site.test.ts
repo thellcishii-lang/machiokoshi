@@ -3,18 +3,21 @@ import {
   MAX_GOURMET_DEFINITION_LENGTH,
   MAX_SITE_DESCRIPTION_LENGTH,
   MAX_SITE_NOTES,
+  MAX_TOP_VISUAL_IMAGES,
   normalizeGourmetDefinition,
   normalizeHeroImageUrl,
   normalizeSiteDescription,
   normalizeSiteIconUrl,
   normalizeSiteNotes,
   normalizeThemeColor,
+  normalizeTopVisual,
   parseGourmetDefinition,
   parseHeroImageUrl,
   parseSiteIconUrl,
   parseSiteNotes,
   parseThemeColor,
   parseSiteSettings,
+  parseTopVisual,
   siteImageStoragePath,
 } from './event-site';
 
@@ -219,6 +222,7 @@ describe('parseSiteSettings', () => {
       siteDescription: '',
       gourmetDefinition: '',
       heroImageUrl: null,
+      topVisual: { mode: 'single', images: [] },
       siteIconUrl: null,
       themeColor: null,
       siteNotes: [],
@@ -227,6 +231,7 @@ describe('parseSiteSettings', () => {
       siteDescription: '',
       gourmetDefinition: '',
       heroImageUrl: null,
+      topVisual: { mode: 'single', images: [] },
       siteIconUrl: null,
       themeColor: null,
       siteNotes: [],
@@ -239,6 +244,10 @@ describe('parseSiteSettings', () => {
         siteDescription: '紹介文',
         gourmetDefinition: '地元産野菜を使うこと。\n味噌ベースのルー。',
         heroImageUrl: 'https://example.com/hero.jpg',
+        topVisual: {
+          mode: 'scrub',
+          images: ['https://example.com/top-1.jpg'],
+        },
         siteIconUrl: 'https://example.com/icon.png',
         themeColor: '#DD5E22',
         siteNotes: [{ title: '題', body: '本文' }],
@@ -247,9 +256,92 @@ describe('parseSiteSettings', () => {
       siteDescription: '紹介文',
       gourmetDefinition: '地元産野菜を使うこと。\n味噌ベースのルー。',
       heroImageUrl: 'https://example.com/hero.jpg',
+      topVisual: {
+        mode: 'scrub',
+        images: ['https://example.com/top-1.jpg'],
+      },
       siteIconUrl: 'https://example.com/icon.png',
       themeColor: '#dd5e22',
       siteNotes: [{ title: '題', body: '本文' }],
+    });
+  });
+});
+
+describe('normalizeTopVisual', () => {
+  it('treats missing as the default (single, no images)', () => {
+    expect(normalizeTopVisual(undefined)).toEqual({
+      mode: 'single',
+      images: [],
+    });
+    expect(normalizeTopVisual(null)).toEqual({ mode: 'single', images: [] });
+  });
+
+  it('keeps scrub mode and trims image URLs, dropping blanks', () => {
+    expect(
+      normalizeTopVisual({
+        mode: 'scrub',
+        images: [' https://example.com/a.jpg ', '', 'https://example.com/b.jpg'],
+      }),
+    ).toEqual({
+      mode: 'scrub',
+      images: ['https://example.com/a.jpg', 'https://example.com/b.jpg'],
+    });
+  });
+
+  it('rejects unknown modes, non-https URLs and too many images', () => {
+    expect(() => normalizeTopVisual({ mode: 'fade', images: [] })).toThrow();
+    expect(() =>
+      normalizeTopVisual({ mode: 'single', images: ['http://example.com/a.jpg'] }),
+    ).toThrow();
+    expect(() =>
+      normalizeTopVisual({
+        mode: 'scrub',
+        images: Array.from(
+          { length: MAX_TOP_VISUAL_IMAGES + 1 },
+          (_, i) => `https://example.com/${i}.jpg`,
+        ),
+      }),
+    ).toThrow();
+    expect(normalizeTopVisual({ mode: 'scrub', images: [] })).toEqual({
+      mode: 'scrub',
+      images: [],
+    });
+  });
+});
+
+describe('parseTopVisual', () => {
+  it('falls back to the default for absent or malformed values', () => {
+    expect(parseTopVisual(undefined)).toEqual({ mode: 'single', images: [] });
+    expect(parseTopVisual('scrub')).toEqual({ mode: 'single', images: [] });
+    expect(parseTopVisual({ mode: 'scrub' })).toEqual({
+      mode: 'single',
+      images: [],
+    });
+  });
+
+  it('drops non-https entries and caps the count', () => {
+    expect(
+      parseTopVisual({
+        mode: 'scrub',
+        images: [
+          'https://example.com/a.jpg',
+          'http://example.com/b.jpg',
+          42,
+          ...Array.from(
+            { length: MAX_TOP_VISUAL_IMAGES },
+            (_, i) => `https://example.com/${i}.jpg`,
+          ),
+        ],
+      }),
+    ).toEqual({
+      mode: 'scrub',
+      images: [
+        'https://example.com/a.jpg',
+        ...Array.from(
+          { length: MAX_TOP_VISUAL_IMAGES - 1 },
+          (_, i) => `https://example.com/${i}.jpg`,
+        ),
+      ],
     });
   });
 });

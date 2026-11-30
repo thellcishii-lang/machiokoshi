@@ -3413,6 +3413,48 @@ export const ADMIN_TEXT = {
     zh: '图片上传失败',
     ko: '이미지 업로드에 실패했습니다',
   },
+  topVisualLabel: {
+    ja: 'トップ画像の見せ方（スクラブ）',
+    en: 'Top visual (scrub)',
+    zh: '顶部图片展示方式（滚动切换）',
+    ko: '톱 이미지 표시 방식(스크럽)',
+  },
+  topVisualNote: {
+    ja: '特設サイトのトップに使う画像を最大7枚まで設定できます。「スクラブ」は、スクロールに合わせて画像が切り替わる見せ方です。ここに画像がある場合は、上のヒーロー画像よりこちらが優先されます。画像はアップロードするか、URLを直接入力してください。',
+    en: 'Set up to 7 images for the top of the special site. “Scrub” switches the image as the visitor scrolls. When images are set here, they take priority over the hero image above. Upload an image or paste its URL.',
+    zh: '可为特设网站顶部设置最多7张图片。“滚动切换”会随着访客滚动而切换图片。此处设置了图片时，优先于上方的主图。可以上传图片或直接输入URL。',
+    ko: '특설 사이트 상단에 사용할 이미지를 최대 7장까지 설정할 수 있습니다. “스크럽”은 스크롤에 맞춰 이미지가 바뀌는 표시 방식입니다. 여기에 이미지가 있으면 위의 히어로 이미지보다 우선합니다. 이미지를 업로드하거나 URL을 직접 입력하세요.',
+  },
+  topVisualModeLabel: {
+    ja: '見せ方',
+    en: 'Display mode',
+    zh: '展示方式',
+    ko: '표시 방식',
+  },
+  topVisualSingle: {
+    ja: '1枚だけ表示',
+    en: 'Show a single image',
+    zh: '只显示一张',
+    ko: '1장만 표시',
+  },
+  topVisualScrub: {
+    ja: 'スクラブ（スクロールで切り替え）',
+    en: 'Scrub (switch on scroll)',
+    zh: '滚动切换',
+    ko: '스크럽(스크롤로 전환)',
+  },
+  topVisualUrlLabel: {
+    ja: '画像URL',
+    en: 'Image URL',
+    zh: '图片URL',
+    ko: '이미지 URL',
+  },
+  topVisualAddButton: {
+    ja: '画像を追加',
+    en: 'Add image',
+    zh: '添加图片',
+    ko: '이미지 추가',
+  },
   themeColorLabel: {
     ja: 'テーマカラー',
     en: 'Theme color',

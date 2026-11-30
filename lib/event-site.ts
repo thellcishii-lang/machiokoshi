@@ -5,6 +5,9 @@
 // - gourmetDefinition: ご当地グルメの定義（その土地のカレー等のルール・
 //   素材・スタイル。最大1000字、改行可）
 // - heroImageUrl: ヒーロー画像の公開URL（未設定は null）
+// - topVisual: トップ画像の見せ方と画像（最大7枚）。mode が 'scrub' の
+//   ときはスクロールに連動して画像が切り替わる。画像が1枚以上ある場合は
+//   heroImageUrl より優先して表示側が使う（未設定は images が空）
 // - siteIconUrl: ヘッダーに表示する正方形アイコンの公開URL（未設定は null）
 // - themeColor: 特設サイトのテーマカラー（#RRGGBB。未設定は null で、
 //   表示側の既定色になる）
@@ -21,6 +24,18 @@ export interface SiteNote {
   body: string;
 }
 
+/** トップ画像の見せ方。'single' = 1枚表示 / 'scrub' = スクロール連動で切替。 */
+export type TopVisualMode = 'single' | 'scrub';
+
+/**
+ * 特設サイトのトップ画像（初詣の siteSettings.topVisual と同じ形）。
+ * images が空なら未設定で、表示側は従来の heroImageUrl に倒す。
+ */
+export interface SiteTopVisual {
+  mode: TopVisualMode;
+  images: string[];
+}
+
 /** 特設サイトの表示内容一式（API の受け渡しとドキュメント保存の形）。 */
 export interface SiteSettings {
   siteDescription: string;
@@ -30,6 +45,8 @@ export interface SiteSettings {
    */
   gourmetDefinition: string;
   heroImageUrl: string | null;
+  /** トップ画像の見せ方と画像（最大7枚）。未設定は mode 'single'・images 空 */
+  topVisual: SiteTopVisual;
   /** ヘッダーに表示する正方形のプロジェクトアイコン。未設定は null */
   siteIconUrl: string | null;
   /**
@@ -42,6 +59,7 @@ export interface SiteSettings {
 
 export const MAX_SITE_DESCRIPTION_LENGTH = 300;
 export const MAX_GOURMET_DEFINITION_LENGTH = 1000;
+export const MAX_TOP_VISUAL_IMAGES = 7;
 export const MAX_SITE_NOTES = 5;
 export const MAX_SITE_NOTE_TITLE_LENGTH = 50;
 export const MAX_SITE_NOTE_BODY_LENGTH = 500;
@@ -120,6 +138,56 @@ export function normalizeHeroImageUrl(input: unknown): string | null {
 /** 読み取り用: ヒーロー画像URL。https の文字列でなければ null に倒す。 */
 export function parseHeroImageUrl(value: unknown): string | null {
   return parseImageUrl(value);
+}
+
+/**
+ * 保存時検証: トップ画像の見せ方と画像。
+ * - 未指定は既定値 { mode: 'single', images: [] }
+ * - mode は 'single' / 'scrub' のみ。それ以外はエラー
+ * - images の空文字は黙って捨てる（編集画面の空行をそのまま送れるように）
+ * - 実質の枚数は最大 MAX_TOP_VISUAL_IMAGES 枚
+ */
+export function normalizeTopVisual(input: unknown): SiteTopVisual {
+  if (input === undefined || input === null) {
+    return { mode: 'single', images: [] };
+  }
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('トップ画像の形式が不正です');
+  }
+  const record = input as Record<string, unknown>;
+  const mode = record.mode;
+  if (mode !== undefined && mode !== 'single' && mode !== 'scrub') {
+    throw new Error('トップ画像の形式が不正です');
+  }
+  if (record.images !== undefined && !Array.isArray(record.images)) {
+    throw new Error('トップ画像の形式が不正です');
+  }
+  const rawImages = Array.isArray(record.images) ? record.images : [];
+  const images: string[] = [];
+  for (const item of rawImages) {
+    const url = normalizeImageUrl(item, 'トップ画像URL');
+    if (url) images.push(url);
+  }
+  if (images.length > MAX_TOP_VISUAL_IMAGES) {
+    throw new Error(`トップ画像は最大${MAX_TOP_VISUAL_IMAGES}枚までです`);
+  }
+  return { mode: mode === 'scrub' ? 'scrub' : 'single', images };
+}
+
+/** 読み取り用: トップ画像。不正な URL は捨て、上限で切る。 */
+export function parseTopVisual(value: unknown): SiteTopVisual {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { mode: 'single', images: [] };
+  }
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.images)) {
+    return { mode: 'single', images: [] };
+  }
+  const images = record.images
+    .map((url) => parseImageUrl(url))
+    .filter((url): url is string => url !== null)
+    .slice(0, MAX_TOP_VISUAL_IMAGES);
+  return { mode: record.mode === 'scrub' ? 'scrub' : 'single', images };
 }
 
 const THEME_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -229,6 +297,7 @@ export function parseSiteSettings(
     siteDescription: parseSiteDescription(source?.siteDescription),
     gourmetDefinition: parseGourmetDefinition(source?.gourmetDefinition),
     heroImageUrl: parseHeroImageUrl(source?.heroImageUrl),
+    topVisual: parseTopVisual(source?.topVisual),
     siteIconUrl: parseSiteIconUrl(source?.siteIconUrl),
     themeColor: parseThemeColor(source?.themeColor),
     siteNotes: parseSiteNotes(source?.siteNotes),

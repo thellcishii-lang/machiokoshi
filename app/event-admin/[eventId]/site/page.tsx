@@ -3,7 +3,8 @@
 // app/event-admin/[eventId]/site/page.tsx
 // Push-taro 町おこし 管理人向けの特設サイト編集画面。
 // 本家（push-taro.com）上の特設サイトに表示される、プロジェクトごとの
-// 紹介文・ご当地グルメの定義・ヒーロー画像・アイコン・テーマカラー・
+// 紹介文・ご当地グルメの定義・ヒーロー画像・トップ画像の見せ方
+// （スクラブ、最大7枚）・アイコン・テーマカラー・
 // 追加事項（タイトル＋本文、最大5件）を編集する。
 // あわせて、トップ掲載（先頭5枠）課金の ON/OFF と月額料金もここで設定する。
 // 保存先はプロジェクトドキュメントのトップレベル項目で、読み書きは
@@ -44,7 +45,9 @@ import {
   MAX_SITE_NOTE_BODY_LENGTH,
   MAX_SITE_NOTE_TITLE_LENGTH,
   MAX_SITE_NOTES,
+  MAX_TOP_VISUAL_IMAGES,
   type SiteNote,
+  type TopVisualMode,
 } from '@/lib/event-site';
 
 const VIOLET = '#8B5E34';
@@ -164,6 +167,11 @@ export default function SiteEditAdminPage() {
   const [description, setDescription] = useState('');
   const [gourmetDefinition, setGourmetDefinition] = useState('');
   const [heroImageUrl, setHeroImageUrl] = useState<string | null>(null);
+  const [topVisualMode, setTopVisualMode] = useState<TopVisualMode>('single');
+  const [topVisualImages, setTopVisualImages] = useState<string[]>([]);
+  const [scrubUploading, setScrubUploading] = useState(false);
+  const [scrubMessage, setScrubMessage] = useState('');
+  const [scrubTargetIndex, setScrubTargetIndex] = useState<number | null>(null);
   const [siteIconUrl, setSiteIconUrl] = useState<string | null>(null);
   const [themeColor, setThemeColor] = useState<string | null>(null);
   const [themeColorHex, setThemeColorHex] = useState('');
@@ -187,6 +195,7 @@ export default function SiteEditAdminPage() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scrubFileInputRef = useRef<HTMLInputElement | null>(null);
   const iconFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -237,6 +246,18 @@ export default function SiteEditAdminPage() {
       );
       setHeroImageUrl(
         typeof siteData.heroImageUrl === 'string' ? siteData.heroImageUrl : null,
+      );
+      const loadedTopVisual =
+        siteData.topVisual && typeof siteData.topVisual === 'object'
+          ? (siteData.topVisual as { mode?: unknown; images?: unknown })
+          : null;
+      setTopVisualMode(loadedTopVisual?.mode === 'scrub' ? 'scrub' : 'single');
+      setTopVisualImages(
+        Array.isArray(loadedTopVisual?.images)
+          ? loadedTopVisual.images.filter(
+              (url): url is string => typeof url === 'string',
+            )
+          : [],
       );
       setSiteIconUrl(
         typeof siteData.siteIconUrl === 'string' ? siteData.siteIconUrl : null,
@@ -302,7 +323,7 @@ export default function SiteEditAdminPage() {
   // URL はフォーム状態にだけ入れる。公開ページへの反映は「保存する」時点。
   const uploadSiteImage = async (
     file: File,
-    kind: 'hero' | 'icon',
+    kind: 'hero' | 'icon' | 'scrub',
   ): Promise<string> => {
     if (!user) throw new Error(adminText(locale, 'heroImageUploadFailed'));
     const idToken = await user.getIdToken();
@@ -335,6 +356,30 @@ export default function SiteEditAdminPage() {
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // トップ画像（スクラブ用）のアップロード。対象の行の URL を差し替える。
+  // URL はフォーム状態にだけ入れる。反映は「保存する」時点（ヒーローと同じ）。
+  const handleScrubImageSelected = async (files: FileList | null) => {
+    const file = files?.[0];
+    const index = scrubTargetIndex;
+    if (!file || !user || index === null) return;
+    setScrubUploading(true);
+    setScrubMessage('');
+    try {
+      const url = await uploadSiteImage(file, 'scrub');
+      setTopVisualImages((current) =>
+        current.map((existing, i) => (i === index ? url : existing)),
+      );
+    } catch (e) {
+      setScrubMessage(
+        e instanceof Error ? e.message : adminText(locale, 'heroImageUploadFailed'),
+      );
+    } finally {
+      setScrubUploading(false);
+      setScrubTargetIndex(null);
+      if (scrubFileInputRef.current) scrubFileInputRef.current.value = '';
     }
   };
 
@@ -405,6 +450,7 @@ export default function SiteEditAdminPage() {
           siteDescription: description,
           gourmetDefinition,
           heroImageUrl,
+          topVisual: { mode: topVisualMode, images: topVisualImages },
           siteIconUrl,
           themeColor,
           siteNotes: notes,
@@ -429,6 +475,18 @@ export default function SiteEditAdminPage() {
       }
       setHeroImageUrl(
         typeof data.heroImageUrl === 'string' ? data.heroImageUrl : null,
+      );
+      const savedTopVisual =
+        data.topVisual && typeof data.topVisual === 'object'
+          ? (data.topVisual as { mode?: unknown; images?: unknown })
+          : null;
+      setTopVisualMode(savedTopVisual?.mode === 'scrub' ? 'scrub' : 'single');
+      setTopVisualImages(
+        Array.isArray(savedTopVisual?.images)
+          ? savedTopVisual.images.filter(
+              (url: unknown): url is string => typeof url === 'string',
+            )
+          : [],
       );
       setSiteIconUrl(
         typeof data.siteIconUrl === 'string' ? data.siteIconUrl : null,
@@ -621,6 +679,124 @@ export default function SiteEditAdminPage() {
             )}
           </div>
           {imageMessage && <p style={adminFeedbackStyle}>{imageMessage}</p>}
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'topVisualLabel')}</h2>
+        <p style={noteTextStyle}>{adminText(locale, 'topVisualNote')}</p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <label style={{ ...labelStyle, maxWidth: 320, marginBottom: 0 }}>
+            {adminText(locale, 'topVisualModeLabel')}
+            <select
+              style={inputStyle}
+              value={topVisualMode}
+              onChange={(e) =>
+                setTopVisualMode(
+                  e.target.value === 'scrub' ? 'scrub' : 'single',
+                )
+              }
+            >
+              <option value="single">
+                {adminText(locale, 'topVisualSingle')}
+              </option>
+              <option value="scrub">
+                {adminText(locale, 'topVisualScrub')}
+              </option>
+            </select>
+          </label>
+          <input
+            ref={scrubFileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleScrubImageSelected(e.target.files)}
+          />
+          {topVisualImages.map((url, i) => (
+            <div
+              key={i}
+              style={{
+                marginTop: 18,
+                borderTop: '1px solid #f1e8d8',
+                paddingTop: 18,
+              }}
+            >
+              {url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={url}
+                  alt=""
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    maxHeight: 200,
+                    objectFit: 'cover',
+                    borderRadius: 12,
+                    marginBottom: 12,
+                  }}
+                />
+              )}
+              <label style={labelStyle}>
+                {adminText(locale, 'topVisualUrlLabel')} {i + 1}
+                <input
+                  style={inputStyle}
+                  value={url}
+                  placeholder="https://"
+                  onChange={(e) =>
+                    setTopVisualImages((current) =>
+                      current.map((existing, j) =>
+                        j === i ? e.target.value : existing,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScrubTargetIndex(i);
+                    scrubFileInputRef.current?.click();
+                  }}
+                  disabled={scrubUploading}
+                  style={secondaryButtonStyle}
+                >
+                  <span style={adminButtonContentStyle}>
+                    {scrubUploading && scrubTargetIndex === i && (
+                      <ButtonSpinner />
+                    )}
+                    {url
+                      ? adminText(locale, 'heroImageReplaceButton')
+                      : adminText(locale, 'heroImageUploadButton')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTopVisualImages((current) =>
+                      current.filter((_, j) => j !== i),
+                    )
+                  }
+                  style={dangerButtonStyle}
+                >
+                  {adminText(locale, 'heroImageRemoveButton')}
+                </button>
+              </div>
+            </div>
+          ))}
+          {topVisualImages.length <
+            (topVisualMode === 'scrub' ? MAX_TOP_VISUAL_IMAGES : 1) && (
+            <button
+              type="button"
+              onClick={() =>
+                setTopVisualImages((current) => [...current, ''])
+              }
+              style={{ ...secondaryButtonStyle, marginTop: 18 }}
+            >
+              {adminText(locale, 'topVisualAddButton')}
+            </button>
+          )}
+          {scrubMessage && <p style={adminFeedbackStyle}>{scrubMessage}</p>}
         </div>
       </section>
 
