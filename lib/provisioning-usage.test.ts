@@ -28,6 +28,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
     siteDescription: '',
     gourmetDefinition: '',
     heroImageUrl: null,
+    topVisual: { mode: 'single', images: [] },
     siteIconUrl: null,
     themeColor: null,
     siteNotes: [],

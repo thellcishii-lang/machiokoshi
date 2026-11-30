@@ -8,7 +8,7 @@
 //   15分間隔のスケジューラがプロジェクト単独で拾って実行する前提の判定関数を用意する。
 
 import type { Locale } from './i18n';
-import type { SiteNote } from './event-site';
+import type { SiteNote, SiteTopVisual } from './event-site';
 
 /** 日次リセットの方式。プロジェクトごとに選択する。 */
 export type EventResetMode =
@@ -134,6 +134,14 @@ export interface EventConfig {
   gourmetDefinition: string;
   /** 特設サイトのヒーロー画像の公開URL。未設定は null。 */
   heroImageUrl: string | null;
+  /**
+   * 特設サイトのトップ画像の見せ方と画像（最大7枚）。mode が 'scrub' の
+   * ときはスクロールに連動して切り替わる。画像が1枚以上ある場合は
+   * heroImageUrl より優先される。未設定は { mode: 'single', images: [] }。
+   * 導入前に作られたプロジェクトには項目自体が無いため、読み取り時は
+   * 既定値に倒す（検証・正規化は lib/event-site.ts）。
+   */
+  topVisual: SiteTopVisual;
   /**
    * 特設サイトのヘッダーに表示する正方形のプロジェクトアイコンの
    * 公開URL。未設定は null。導入前に作られたプロジェクトには項目自体が

@@ -68,6 +68,26 @@ describe('GET /api/events/[eventId]/public', () => {
     expect(data.event.siteDescription).toBe('紹介文');
   });
 
+  it('topVisual を event の中に含めて返す（スクラブ用）', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWith({
+        topVisual: {
+          mode: 'scrub',
+          images: ['https://example.com/top-1.jpg', 'https://example.com/top-2.jpg'],
+        },
+      }),
+    );
+    const response = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.event.topVisual).toEqual({
+      mode: 'scrub',
+      images: ['https://example.com/top-1.jpg', 'https://example.com/top-2.jpg'],
+    });
+  });
+
   it('gourmetDefinition を event の中に含めて返す（未設定は空文字）', async () => {
     mocks.getEvent.mockResolvedValue(
       eventWith({ gourmetDefinition: '地元産野菜を使うこと。' }),

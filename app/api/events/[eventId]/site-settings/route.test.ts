@@ -30,6 +30,7 @@ const EVENT = {
   siteDescription: '紹介文',
   gourmetDefinition: '地元産野菜を使うこと。\n味噌ベースのルー。',
   heroImageUrl: null,
+  topVisual: { mode: 'scrub', images: ['https://example.com/top-1.jpg'] },
   siteIconUrl: 'https://example.com/icon.png',
   themeColor: '#6f7d3c',
   siteNotes: [],
@@ -79,6 +80,16 @@ describe('GET /api/events/[eventId]/site-settings', () => {
     );
   });
 
+  it('現在のトップ画像（スクラブ）を含めて返す', async () => {
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.topVisual).toEqual({
+      mode: 'scrub',
+      images: ['https://example.com/top-1.jpg'],
+    });
+  });
+
   it('広告オプションの状態を含めて返す', async () => {
     mocks.resolveAdsOptionEnabled.mockResolvedValue(false);
     const response = await callGet();
@@ -89,6 +100,57 @@ describe('GET /api/events/[eventId]/site-settings', () => {
 });
 
 describe('PUT /api/events/[eventId]/site-settings', () => {
+  it('トップ画像（スクラブ）を保存し、そのまま返す（往復）', async () => {
+    const response = await callPut({
+      siteDescription: '',
+      heroImageUrl: null,
+      topVisual: {
+        mode: 'scrub',
+        images: [' https://example.com/a.jpg ', '', 'https://example.com/b.jpg'],
+      },
+      siteIconUrl: null,
+      siteNotes: [],
+      topPlacementEnabled: false,
+      topPlacementPrice: null,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        topVisual: {
+          mode: 'scrub',
+          images: ['https://example.com/a.jpg', 'https://example.com/b.jpg'],
+        },
+      }),
+    );
+    const body = await response.json();
+    expect(body.topVisual).toEqual({
+      mode: 'scrub',
+      images: ['https://example.com/a.jpg', 'https://example.com/b.jpg'],
+    });
+  });
+
+  it('トップ画像が8枚なら 400 で、保存しない', async () => {
+    const response = await callPut({
+      siteDescription: '',
+      heroImageUrl: null,
+      topVisual: {
+        mode: 'scrub',
+        images: Array.from(
+          { length: 8 },
+          (_, i) => `https://example.com/${i}.jpg`,
+        ),
+      },
+      siteIconUrl: null,
+      siteNotes: [],
+      topPlacementEnabled: false,
+      topPlacementPrice: null,
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+  });
+
+
   it('アイコン URL を正規化して保存し、そのまま返す（往復）', async () => {
     const response = await callPut({
       siteDescription: '紹介文',
