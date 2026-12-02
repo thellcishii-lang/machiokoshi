@@ -43,6 +43,8 @@ function eventWith(status: EventConfig['status']): EventConfig {
     couponIssuePrice: null,
     pushPrice: null,
     shopMonthlyPrice: null,
+    customDomainHostname: null,
+    customDomainStatus: null,
     couponCap: 100,
     backupRetentionDays: 30,
     status,
