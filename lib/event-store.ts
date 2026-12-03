@@ -8,6 +8,10 @@ import { getStorage } from 'firebase-admin/storage';
 import { db } from './firebase-admin';
 import { DEFAULT_LOCALE, isLocale, normalizeLocale } from './i18n';
 import {
+  parseCustomDomainHostname,
+  parseCustomDomainStatus,
+} from './custom-domain';
+import {
   CreateEventInput,
   DEFAULT_BACKUP_RETENTION_DAYS,
   DEFAULT_RESET_MODE,
@@ -138,6 +142,9 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     pushPrice: parsePushPrice(data.pushPrice),
     // 自己登録の月額料金も同様に未設定（受け付けない）に倒す
     shopMonthlyPrice: parseShopMonthlyPrice(data.shopMonthlyPrice),
+    // 独自ドメインのミラーも同様に未申請（null）に倒す
+    customDomainHostname: parseCustomDomainHostname(data.customDomainHostname),
+    customDomainStatus: parseCustomDomainStatus(data.customDomainStatus),
     couponCap: data.couponCap ?? MAX_COUPONS_PER_EVENT,
     backupRetentionDays: data.backupRetentionDays ?? DEFAULT_BACKUP_RETENTION_DAYS,
     status: data.status,
@@ -258,6 +265,9 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     pushPrice: input.pushPrice ?? null,
     // 自己登録の月額料金は未設定（受け付けない）で始める
     shopMonthlyPrice: input.shopMonthlyPrice ?? null,
+    // 独自ドメインは未申請で始める（コンソールから申請する）
+    customDomainHostname: null,
+    customDomainStatus: null,
     couponCap: input.couponCap ?? MAX_COUPONS_PER_EVENT,
     backupRetentionDays:
       input.backupRetentionDays ?? DEFAULT_BACKUP_RETENTION_DAYS,
@@ -445,6 +455,8 @@ export type UpdateEventInput = Partial<
     | 'couponIssuePrice'
     | 'pushPrice'
     | 'shopMonthlyPrice'
+    | 'customDomainHostname'
+    | 'customDomainStatus'
     | 'couponCap'
     | 'backupRetentionDays'
     | 'status'
@@ -612,6 +624,16 @@ export async function updateEvent(
     patch.shopMonthlyPrice !== undefined
       ? normalizeShopMonthlyPrice(patch.shopMonthlyPrice)
       : undefined;
+  // 独自ドメインのミラーは表示専用。本家から取得した値だけを
+  // 防御的に読み直してから保存する（不正値は null に倒す）。
+  const customDomainHostname =
+    patch.customDomainHostname !== undefined
+      ? parseCustomDomainHostname(patch.customDomainHostname)
+      : undefined;
+  const customDomainStatus =
+    patch.customDomainStatus !== undefined
+      ? parseCustomDomainStatus(patch.customDomainStatus)
+      : undefined;
   if (
     patch.startDate !== undefined &&
     patch.endDate !== undefined &&
@@ -649,6 +671,8 @@ export async function updateEvent(
       ...(couponIssuePrice !== undefined ? { couponIssuePrice } : {}),
       ...(pushPrice !== undefined ? { pushPrice } : {}),
       ...(shopMonthlyPrice !== undefined ? { shopMonthlyPrice } : {}),
+      ...(customDomainHostname !== undefined ? { customDomainHostname } : {}),
+      ...(customDomainStatus !== undefined ? { customDomainStatus } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
 }

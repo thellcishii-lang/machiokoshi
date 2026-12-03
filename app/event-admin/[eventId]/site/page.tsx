@@ -8,6 +8,7 @@
 // 追加事項（タイトル＋本文、最大5件）・トップの説明ブロックを編集する。
 // 説明ページ（ルールページ等）は別画面（./pages）で管理する。
 // あわせて、トップ掲載（先頭5枠）課金の ON/OFF と月額料金もここで設定する。
+// 独自ドメインの申請・状態・解除は末尾の CustomDomainSection（本家連携）。
 // 保存先はプロジェクトドキュメントのトップレベル項目で、読み書きは
 // /api/events/{eventId}/site-settings、画像アップロードは
 // /api/events/{eventId}/site-image 経由。
@@ -40,6 +41,7 @@ import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
 import { BlockEditor, type BlockEditorPageOption } from './BlockEditor';
 import { LegalSection } from './LegalSection';
+import { CustomDomainSection } from './CustomDomainSection';
 import { specialSiteUrl } from '@/lib/special-site';
 import { eventShopApplyUrl } from '@/lib/app-origin';
 import {
@@ -1263,6 +1265,11 @@ export default function SiteEditAdminPage() {
       </div>
 
       <LegalSection eventId={eventId} locale={locale} callApi={callApi} />
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'customDomainTitle')}</h2>
+        <CustomDomainSection eventId={eventId} locale={locale} callApi={callApi} />
+      </section>
     </AdminShell>
   );
 }
