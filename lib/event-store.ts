@@ -74,6 +74,16 @@ import {
   normalizeTopVisual,
   parseSiteSettings,
 } from './event-site';
+import {
+  normalizeLegalFaqItems,
+  normalizeLegalPrivacyText,
+  normalizeLegalTermsText,
+  normalizeLegalTokusho,
+  parseLegalFaqItems,
+  parseLegalPrivacyText,
+  parseLegalTermsText,
+  parseLegalTokusho,
+} from './event-site-legal';
 
 const EVENTS_COLLECTION = 'events';
 
@@ -109,6 +119,11 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     links: parseEventLinks(data.links),
     // 特設サイトの表示内容も導入前のイベントには項目自体が無いため既定値に倒す
     ...parseSiteSettings(data),
+    // 法務ページの文面も導入前のイベントには項目自体が無いため未設定（null）に倒す
+    siteLegalTermsText: parseLegalTermsText(data.siteLegalTermsText),
+    siteLegalPrivacyText: parseLegalPrivacyText(data.siteLegalPrivacyText),
+    siteLegalFaqItems: parseLegalFaqItems(data.siteLegalFaqItems),
+    siteLegalTokusho: parseLegalTokusho(data.siteLegalTokusho),
     // トップ掲載の設定も導入前のイベントには項目が無いため既定値に倒す
     topPlacementEnabled: parseTopPlacementEnabled(data.topPlacementEnabled),
     topPlacementPrice: parseTopPlacementPrice(data.topPlacementPrice),
@@ -224,6 +239,11 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     themeColor: null,
     siteNotes: [],
     topBlocks: [],
+    // 法務ページも作成時点では未設定（特設サイト編集画面で設定する）
+    siteLegalTermsText: null,
+    siteLegalPrivacyText: null,
+    siteLegalFaqItems: null,
+    siteLegalTokusho: null,
     // トップ掲載も作成時点では無効・料金未設定（特設サイト編集画面で設定する）
     topPlacementEnabled: false,
     topPlacementPrice: null,
@@ -411,6 +431,10 @@ export type UpdateEventInput = Partial<
     | 'themeColor'
     | 'siteNotes'
     | 'topBlocks'
+    | 'siteLegalTermsText'
+    | 'siteLegalPrivacyText'
+    | 'siteLegalFaqItems'
+    | 'siteLegalTokusho'
     | 'topPlacementEnabled'
     | 'topPlacementPrice'
     | 'loginBonusEnabled'
@@ -525,6 +549,23 @@ export async function updateEvent(
     patch.topBlocks !== undefined
       ? normalizeSiteBlocks(patch.topBlocks)
       : undefined;
+  // 法務ページの文面も検証・正規化してから保存する（null は未設定に戻す）
+  const siteLegalTermsText =
+    patch.siteLegalTermsText !== undefined
+      ? normalizeLegalTermsText(patch.siteLegalTermsText)
+      : undefined;
+  const siteLegalPrivacyText =
+    patch.siteLegalPrivacyText !== undefined
+      ? normalizeLegalPrivacyText(patch.siteLegalPrivacyText)
+      : undefined;
+  const siteLegalFaqItems =
+    patch.siteLegalFaqItems !== undefined
+      ? normalizeLegalFaqItems(patch.siteLegalFaqItems)
+      : undefined;
+  const siteLegalTokusho =
+    patch.siteLegalTokusho !== undefined
+      ? normalizeLegalTokusho(patch.siteLegalTokusho)
+      : undefined;
   // トップ掲載の設定も検証・正規化してから保存する
   const topPlacementEnabled =
     patch.topPlacementEnabled !== undefined
@@ -595,6 +636,10 @@ export async function updateEvent(
       ...(themeColor !== undefined ? { themeColor } : {}),
       ...(siteNotes !== undefined ? { siteNotes } : {}),
       ...(topBlocks !== undefined ? { topBlocks } : {}),
+      ...(siteLegalTermsText !== undefined ? { siteLegalTermsText } : {}),
+      ...(siteLegalPrivacyText !== undefined ? { siteLegalPrivacyText } : {}),
+      ...(siteLegalFaqItems !== undefined ? { siteLegalFaqItems } : {}),
+      ...(siteLegalTokusho !== undefined ? { siteLegalTokusho } : {}),
       ...(topPlacementEnabled !== undefined ? { topPlacementEnabled } : {}),
       ...(topPlacementPrice !== undefined ? { topPlacementPrice } : {}),
       ...(loginBonusEnabled !== undefined ? { loginBonusEnabled } : {}),
