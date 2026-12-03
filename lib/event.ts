@@ -9,6 +9,7 @@
 
 import type { Locale } from './i18n';
 import type { SiteBlock, SiteNote, SiteTopVisual } from './event-site';
+import type { SiteLegalFaqItem, SiteLegalTokusho } from './event-site-legal';
 
 /** 日次リセットの方式。プロジェクトごとに選択する。 */
 export type EventResetMode =
@@ -168,6 +169,25 @@ export interface EventConfig {
    * 空配列に倒す（検証・正規化は lib/event-site.ts）。
    */
   topBlocks: SiteBlock[];
+  /**
+   * 特設サイトの法務ページ（利用規約）の文面。管理人が特設サイト編集
+   * 画面の「法務ページ」で設定する。未設定は null で、その間は本家が
+   * デフォルト文で表示する（null = 本家デフォルトを使う、が契約。
+   * 検証・正規化は lib/event-site-legal.ts）。
+   * 導入前に作られたプロジェクトには項目自体が無いため、読み取り時は
+   * null に倒す。
+   */
+  siteLegalTermsText: string | null;
+  /** 特設サイトの法務ページ（プライバシーポリシー）の文面。利用規約と同じ扱い。 */
+  siteLegalPrivacyText: string | null;
+  /** 特設サイトのトップ最下部に出す FAQ。未設定は null（本家デフォルト）。 */
+  siteLegalFaqItems: SiteLegalFaqItem[] | null;
+  /**
+   * 特定商取引法に基づく表記（管理人名義）。管理人が参加店の課金や
+   * 協賛などでお金を受け取る場面で必要な表示。未設定は null。
+   * 必須項目が揃った値だけが保存される（電話番号は必須）。
+   */
+  siteLegalTokusho: SiteLegalTokusho | null;
   /**
    * 特設サイトのトップ掲載（先頭5枠）課金を有効にするか。管理人が
    * 特設サイト編集画面で設定する。既定オフ。オンの間、参加店は
