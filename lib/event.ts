@@ -276,6 +276,19 @@ export interface EventConfig {
    */
   shopMonthlyPrice: number | null;
   /**
+   * 特設サイトの独自ドメイン（申請済みホスト名）。正本は本家のレジストリ
+   * （customDomains/{hostname}）で、これはコンソール表示専用のミラー。
+   * 未申請は null。実体は lib/custom-domain.ts。
+   * 導入前に作られたプロジェクトには項目自体が無いため、読み取り時は
+   * null に倒す。
+   */
+  customDomainHostname: string | null;
+  /**
+   * 独自ドメインの状態のミラー（'pending' | 'active' | 'disabled'）。
+   * 本家から取得するたびに最新化する。未申請は null。
+   */
+  customDomainStatus: 'pending' | 'active' | 'disabled' | null;
+  /**
    * クーポン上限（プロジェクト全体の件数）。購読者上限と同じく契約枠の軸なので、
    * 変更は運営側のみ。既定は MAX_COUPONS_PER_EVENT。
    */
@@ -364,6 +377,8 @@ export interface CreateEventInput {
   couponIssuePrice?: number | null;
   pushPrice?: number | null;
   shopMonthlyPrice?: number | null;
+  customDomainHostname?: string | null;
+  customDomainStatus?: 'pending' | 'active' | 'disabled' | null;
   links?: EventLink[];
   couponCap?: number;
   backupRetentionDays?: number;
