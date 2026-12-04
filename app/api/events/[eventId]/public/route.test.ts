@@ -49,6 +49,9 @@ function eventWith(partial: Record<string, unknown>) {
     siteLegalPrivacyText: null,
     siteLegalFaqItems: null,
     siteLegalTokusho: null,
+    siteSeoTitle: null,
+    siteSeoDescription: null,
+    siteSeoKeywords: null,
     topPlacementEnabled: false,
     topPlacementPrice: null,
     stampRewardType: 'free-dish',
@@ -271,6 +274,39 @@ describe('GET /api/events/[eventId]/public', () => {
       privacyText: '独自のポリシー',
       faqItems: [{ q: '質問', a: '回答' }],
       tokusho,
+    });
+  });
+
+  it('siteSeo を event の中に含めて返す（未設定は全て null）', async () => {
+    mocks.getEvent.mockResolvedValue(eventWith({}));
+    const response = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.event.siteSeo).toEqual({
+      title: null,
+      description: null,
+      keywords: null,
+    });
+  });
+
+  it('siteSeo は管理人が保存した生の値をそのまま返す（自動生成には倒さない）', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWith({
+        siteSeoTitle: '独自のタイトル',
+        siteSeoDescription: null,
+        siteSeoKeywords: 'カレー,飯能',
+      }),
+    );
+    const response = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    const data = await response.json();
+    expect(data.event.siteSeo).toEqual({
+      title: '独自のタイトル',
+      description: null,
+      keywords: 'カレー,飯能',
     });
   });
 
