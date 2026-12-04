@@ -21,6 +21,7 @@ import {
   pickAiSiteSettings,
   recordAiEditLog,
   revokeAiEditKey,
+  summarizeSiteSeoDiff,
   summarizeSiteSettingsDiff,
   verifyAiEditKey,
 } from './event-ai-edit';
@@ -243,6 +244,28 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
     const lines = summarizeSiteSettingsDiff(base, after);
     expect(lines).toContain('トップ画像をスクラブ（2枚）に変更しました');
     expect(lines).toContain('トップの説明ブロックを 1 件に変更しました');
+  });
+
+  it('summarizeSiteSeoDiff は SEO 設定の変更と自動への復帰を要約する', () => {
+    const unset = { title: null, description: null, keywords: null };
+    expect(summarizeSiteSeoDiff(unset, unset)).toEqual([]);
+    expect(
+      summarizeSiteSeoDiff(unset, {
+        title: '独自タイトル',
+        description: '独自の説明文',
+        keywords: 'カレー,飯能',
+      }),
+    ).toEqual([
+      'SEOのページタイトルを「独自タイトル」に変更しました',
+      'SEOの説明文を変更しました',
+      'SEOのキーワードを変更しました',
+    ]);
+    expect(
+      summarizeSiteSeoDiff(
+        { title: '独自タイトル', description: null, keywords: null },
+        unset,
+      ),
+    ).toEqual(['SEOのページタイトルを自動生成に戻しました']);
   });
 
   it('pickAiSiteSettings は表示設定だけを切り出す', () => {

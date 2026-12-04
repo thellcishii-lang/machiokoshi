@@ -189,6 +189,20 @@ export interface EventConfig {
    */
   siteLegalTokusho: SiteLegalTokusho | null;
   /**
+   * 特設サイトの SEO 設定（ページタイトル）。管理人が特設サイト編集
+   * 画面の「SEO設定」で設定する。未設定は null で、その間は自動生成の
+   * 文面が使われる（null = 自動生成を使う、が契約。本家へは /public の
+   * siteSeo として保存した生の値を渡す。検証・正規化と自動生成は
+   * lib/event-site-seo.ts）。
+   * 導入前に作られたプロジェクトには項目自体が無いため、読み取り時は
+   * null に倒す。
+   */
+  siteSeoTitle: string | null;
+  /** 特設サイトの SEO 設定（説明文）。ページタイトルと同じ扱い。 */
+  siteSeoDescription: string | null;
+  /** 特設サイトの SEO 設定（キーワード）。ページタイトルと同じ扱い。 */
+  siteSeoKeywords: string | null;
+  /**
    * 特設サイトのトップ掲載（先頭5枠）課金を有効にするか。管理人が
    * 特設サイト編集画面で設定する。既定オフ。オンの間、参加店は
    * topPlacementPrice の月額を払ってトップに優先表示できる

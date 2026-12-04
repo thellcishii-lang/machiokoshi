@@ -48,6 +48,10 @@ function guardOk() {
     event: {
       id: EVENT_ID,
       ownerUid: 'owner-1',
+      name: 'テストプロジェクト',
+      siteSeoTitle: null,
+      siteSeoDescription: null,
+      siteSeoKeywords: null,
       ...BASE_SETTINGS,
     },
   });
@@ -130,7 +134,7 @@ describe('PUT /api/ai/v1/events/[eventId]/site-settings', () => {
 });
 
 describe('GET /api/ai/v1/events/[eventId]/site-settings', () => {
-  it('現在の表示設定を返す', async () => {
+  it('現在の表示設定と SEO 設定（保存値＋自動生成文面）を返す', async () => {
     const response = await GET(
       new Request(`http://localhost/api/ai/v1/events/${EVENT_ID}/site-settings`, {
         headers: { 'X-AI-Key': 'secret' },
@@ -139,6 +143,99 @@ describe('GET /api/ai/v1/events/[eventId]/site-settings', () => {
     );
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body).toEqual(BASE_SETTINGS);
+    expect(body).toEqual({
+      ...BASE_SETTINGS,
+      seo: { title: null, description: null, keywords: null },
+      seoAuto: {
+        title: 'テストプロジェクト｜町おこし特設サイト',
+        description:
+          'テストプロジェクトの特設サイトです。参加店の情報やクーポン、スタンプ集め、レビューなどをご覧いただけます。',
+        keywords:
+          'テストプロジェクト,町おこし,ご当地グルメ,特設サイト,クーポン,スタンプラリー',
+      },
+    });
+  });
+});
+
+describe('PUT の SEO 設定（seo）', () => {
+  it('seo を含めると項目ごとに保存され、要約にも入る', async () => {
+    const response = await PUT(
+      putRequest({
+        ...BASE_SETTINGS,
+        seo: { title: '独自タイトル', keywords: 'カレー,飯能' },
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.seo).toEqual({
+      title: '独自タイトル',
+      description: null,
+      keywords: 'カレー,飯能',
+    });
+    expect(body.summary).toContain(
+      'SEOのページタイトルを「独自タイトル」に変更しました',
+    );
+    expect(body.summary).toContain('SEOのキーワードを変更しました');
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        siteSeoTitle: '独自タイトル',
+        siteSeoKeywords: 'カレー,飯能',
+      }),
+    );
+    // 触れていない説明文は保存対象に含まれない
+    const saved = mocks.updateEvent.mock.calls[0][1] as Record<string, unknown>;
+    expect(saved).not.toHaveProperty('siteSeoDescription');
+  });
+
+  it('seo の null は自動生成に戻す', async () => {
+    mocks.requireAiEditKey.mockResolvedValue({
+      keyId: 'aikey_1',
+      keyLabel: '自宅のClaude',
+      event: {
+        id: EVENT_ID,
+        ownerUid: 'owner-1',
+        name: 'テストプロジェクト',
+        siteSeoTitle: '旧タイトル',
+        siteSeoDescription: null,
+        siteSeoKeywords: null,
+        ...BASE_SETTINGS,
+      },
+    });
+    const response = await PUT(
+      putRequest({ ...BASE_SETTINGS, seo: { title: null } }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.seo.title).toBeNull();
+    expect(body.summary).toContain('SEOのページタイトルを自動生成に戻しました');
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({ siteSeoTitle: null }),
+    );
+  });
+
+  it('seo を含めなければ SEO 設定は保存対象に含まれない', async () => {
+    const response = await PUT(putRequest({ ...BASE_SETTINGS }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const saved = mocks.updateEvent.mock.calls[0][1] as Record<string, unknown>;
+    expect(saved).not.toHaveProperty('siteSeoTitle');
+    expect(saved).not.toHaveProperty('siteSeoDescription');
+    expect(saved).not.toHaveProperty('siteSeoKeywords');
+  });
+
+  it('seo の上限超えは 400 で理由を返し、保存しない', async () => {
+    const response = await PUT(
+      putRequest({ ...BASE_SETTINGS, seo: { title: 'あ'.repeat(61) } }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toContain('ページタイトルは60文字までです');
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
   });
 });

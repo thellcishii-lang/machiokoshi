@@ -88,6 +88,14 @@ import {
   parseLegalTermsText,
   parseLegalTokusho,
 } from './event-site-legal';
+import {
+  normalizeSeoDescription,
+  normalizeSeoKeywords,
+  normalizeSeoTitle,
+  parseSeoDescription,
+  parseSeoKeywords,
+  parseSeoTitle,
+} from './event-site-seo';
 
 const EVENTS_COLLECTION = 'events';
 
@@ -128,6 +136,10 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     siteLegalPrivacyText: parseLegalPrivacyText(data.siteLegalPrivacyText),
     siteLegalFaqItems: parseLegalFaqItems(data.siteLegalFaqItems),
     siteLegalTokusho: parseLegalTokusho(data.siteLegalTokusho),
+    // SEO 設定も導入前のイベントには項目自体が無いため未設定（null）に倒す
+    siteSeoTitle: parseSeoTitle(data.siteSeoTitle),
+    siteSeoDescription: parseSeoDescription(data.siteSeoDescription),
+    siteSeoKeywords: parseSeoKeywords(data.siteSeoKeywords),
     // トップ掲載の設定も導入前のイベントには項目が無いため既定値に倒す
     topPlacementEnabled: parseTopPlacementEnabled(data.topPlacementEnabled),
     topPlacementPrice: parseTopPlacementPrice(data.topPlacementPrice),
@@ -251,6 +263,10 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     siteLegalPrivacyText: null,
     siteLegalFaqItems: null,
     siteLegalTokusho: null,
+    // SEO 設定も作成時点では未設定（自動生成。特設サイト編集画面で設定する）
+    siteSeoTitle: null,
+    siteSeoDescription: null,
+    siteSeoKeywords: null,
     // トップ掲載も作成時点では無効・料金未設定（特設サイト編集画面で設定する）
     topPlacementEnabled: false,
     topPlacementPrice: null,
@@ -445,6 +461,9 @@ export type UpdateEventInput = Partial<
     | 'siteLegalPrivacyText'
     | 'siteLegalFaqItems'
     | 'siteLegalTokusho'
+    | 'siteSeoTitle'
+    | 'siteSeoDescription'
+    | 'siteSeoKeywords'
     | 'topPlacementEnabled'
     | 'topPlacementPrice'
     | 'loginBonusEnabled'
@@ -578,6 +597,19 @@ export async function updateEvent(
     patch.siteLegalTokusho !== undefined
       ? normalizeLegalTokusho(patch.siteLegalTokusho)
       : undefined;
+  // SEO 設定も検証・正規化してから保存する（null は未設定＝自動生成に戻す）
+  const siteSeoTitle =
+    patch.siteSeoTitle !== undefined
+      ? normalizeSeoTitle(patch.siteSeoTitle)
+      : undefined;
+  const siteSeoDescription =
+    patch.siteSeoDescription !== undefined
+      ? normalizeSeoDescription(patch.siteSeoDescription)
+      : undefined;
+  const siteSeoKeywords =
+    patch.siteSeoKeywords !== undefined
+      ? normalizeSeoKeywords(patch.siteSeoKeywords)
+      : undefined;
   // トップ掲載の設定も検証・正規化してから保存する
   const topPlacementEnabled =
     patch.topPlacementEnabled !== undefined
@@ -662,6 +694,9 @@ export async function updateEvent(
       ...(siteLegalPrivacyText !== undefined ? { siteLegalPrivacyText } : {}),
       ...(siteLegalFaqItems !== undefined ? { siteLegalFaqItems } : {}),
       ...(siteLegalTokusho !== undefined ? { siteLegalTokusho } : {}),
+      ...(siteSeoTitle !== undefined ? { siteSeoTitle } : {}),
+      ...(siteSeoDescription !== undefined ? { siteSeoDescription } : {}),
+      ...(siteSeoKeywords !== undefined ? { siteSeoKeywords } : {}),
       ...(topPlacementEnabled !== undefined ? { topPlacementEnabled } : {}),
       ...(topPlacementPrice !== undefined ? { topPlacementPrice } : {}),
       ...(loginBonusEnabled !== undefined ? { loginBonusEnabled } : {}),

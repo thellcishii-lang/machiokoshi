@@ -21,6 +21,7 @@ import {
   verifyQueueKeyHash,
 } from './event-social';
 import type { SiteSettings } from './event-site';
+import type { SiteSeo } from './event-site-seo';
 
 export const EVENT_AI_EDIT_KEYS_COLLECTION = 'aiEditKeys';
 export const EVENT_AI_EDIT_LOGS_COLLECTION = 'aiEditLogs';
@@ -242,6 +243,39 @@ export function summarizeSiteSettingsDiff(
   }
   if (!same(before.topBlocks, after.topBlocks)) {
     lines.push(`トップの説明ブロックを ${after.topBlocks.length} 件に変更しました`);
+  }
+  return lines;
+}
+
+/**
+ * SEO 設定（タイトル・説明文・キーワード）の保存前後の差分を、日本語の
+ * 短い要約行にする（純粋関数）。値が null の項目は自動生成の文面が
+ * 使われるため、「自動生成に戻しました」と表現する。
+ * SEO 設定はサイト表示設定（SiteSettings）とは別項目で、AI側 API では
+ * site-settings の読み書きに seo として付け足す。
+ */
+export function summarizeSiteSeoDiff(before: SiteSeo, after: SiteSeo): string[] {
+  const lines: string[] = [];
+  if (before.title !== after.title) {
+    lines.push(
+      after.title
+        ? `SEOのページタイトルを「${after.title}」に変更しました`
+        : 'SEOのページタイトルを自動生成に戻しました',
+    );
+  }
+  if (before.description !== after.description) {
+    lines.push(
+      after.description
+        ? 'SEOの説明文を変更しました'
+        : 'SEOの説明文を自動生成に戻しました',
+    );
+  }
+  if (before.keywords !== after.keywords) {
+    lines.push(
+      after.keywords
+        ? 'SEOのキーワードを変更しました'
+        : 'SEOのキーワードを自動生成に戻しました',
+    );
   }
   return lines;
 }
