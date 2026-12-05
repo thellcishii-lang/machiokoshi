@@ -25,6 +25,7 @@ timingSafeEqual,
 import { FieldValue} from 'firebase-admin/firestore';
 import { db} from './firebase-admin';
 import {
+EVENT_COUPONS_COLLECTION,
 EVENT_EXHIBITORS_COLLECTION,
 createExhibitor,
 parseExhibitorKind,
@@ -229,6 +230,54 @@ this.status = status;
 }
 }
 
+// ─── 削除ガード ───
+
+/**
+* 削除を妨げる履歴の種類。クーポン・課金・レビュー・スタンプ・広告・
+* プッシュ依頼のいずれかの履歴がある参加店は、台帳の整合を保つため
+* 削除できない（間違えて登録しただけの参加店は履歴が無いので消せる）。
+*/
+export type ExhibitorDeletionBlocker =
+| 'coupons'
+| 'shop-billing'
+| 'billing-payments'
+| 'reviews'
+| 'stamps'
+| 'ad-placement'
+| 'push-requests';
+
+/** 削除できない理由として管理人に出す日本語ラベル。 */
+export const EXHIBITOR_DELETION_BLOCKER_LABELS: Record<
+ExhibitorDeletionBlocker,
+string
+> = {
+coupons: 'クーポン',
+'shop-billing': '店舗課金の契約記録',
+'billing-payments': '店舗課金の支払い記録',
+reviews: 'レビュー',
+stamps: 'スタンプ',
+'ad-placement': '広告の掲載記録',
+'push-requests': 'プッシュ依頼',
+};
+
+// 削除ガードが参照する他コレクションの名前。各コレクションの正の定義は
+// それぞれの lib の定数（event-review.ts の EVENT_REVIEWS_COLLECTION、
+// event-stamp.ts の EVENT_STAMPS_COLLECTION、event-billing.ts の
+// SHOP_BILLINGS_COLLECTION / BILLING_PAYMENTS_COLLECTION、event-ads.ts の
+// AD_PLACEMENTS_COLLECTION、event-push-request.ts の
+// EVENT_PUSH_REQUESTS_COLLECTION）。それらの lib を import すると依存が
+// 重くなる（event-billing は Stripe SDK を引く）ため、ここでは名前だけを
+// 合わせて持つ。クーポンだけは既に import 済みの EVENT_COUPONS_COLLECTION
+// を使う。
+const DELETE_GUARD_COLLECTIONS = {
+reviews: 'reviews',
+stamps: 'stamps',
+shopBillings: 'shopBillings',
+billingPayments: 'billingPayments',
+adPlacements: 'adPlacements',
+pushRequests: 'pushRequests',
+} as const;
+
 // ─── 保存層 ───
 
 export interface StoredExhibitorAccess {
@@ -277,6 +326,18 @@ exhibitorId: string,
 encodedHash: string,
 ): Promise<void>;
 setEmail(eventId: string, exhibitorId: string, email: string): Promise<void>;
+/** 管理人による基本情報（名前・メール・種類）の更新。アクセスコードには触れない。 */
+updateBasics(
+eventId: string,
+exhibitorId: string,
+patch: { name?: string; email?: string; kind?: ExhibitorKind },
+): Promise<void>;
+/** 削除を妨げる履歴の有無を調べる（履歴がある参加店は削除できない）。 */
+findDeletionBlockers(
+eventId: string,
+exhibitorId: string,
+): Promise<ExhibitorDeletionBlocker[]>;
+deleteById(eventId: string, exhibitorId: string): Promise<void>;
 }
 
 function exhibitorsRef(eventId: string) {
@@ -345,6 +406,61 @@ await exhibitorsRef(eventId)
 },
 async setEmail(eventId, exhibitorId, email) {
 await exhibitorsRef(eventId).doc(exhibitorId).update({ email});
+},
+async updateBasics(eventId, exhibitorId, patch) {
+await exhibitorsRef(eventId).doc(exhibitorId).update({ ...patch});
+},
+async findDeletionBlockers(eventId, exhibitorId) {
+const eventRef = db.collection('events').doc(eventId);
+const [
+couponsSnap,
+shopBillingDoc,
+billingPaymentsSnap,
+reviewsSnap,
+stampsSnap,
+adPlacementDoc,
+pushRequestsSnap,
+] = await Promise.all([
+eventRef
+.collection(EVENT_COUPONS_COLLECTION)
+.where('exhibitorId', '==', exhibitorId)
+.limit(1)
+.get(),
+eventRef.collection(DELETE_GUARD_COLLECTIONS.shopBillings).doc(exhibitorId).get(),
+eventRef
+.collection(DELETE_GUARD_COLLECTIONS.billingPayments)
+.where('exhibitorId', '==', exhibitorId)
+.limit(1)
+.get(),
+eventRef
+.collection(DELETE_GUARD_COLLECTIONS.reviews)
+.where('exhibitorId', '==', exhibitorId)
+.limit(1)
+.get(),
+eventRef
+.collection(DELETE_GUARD_COLLECTIONS.stamps)
+.where('exhibitorId', '==', exhibitorId)
+.limit(1)
+.get(),
+eventRef.collection(DELETE_GUARD_COLLECTIONS.adPlacements).doc(exhibitorId).get(),
+eventRef
+.collection(DELETE_GUARD_COLLECTIONS.pushRequests)
+.where('exhibitorId', '==', exhibitorId)
+.limit(1)
+.get(),
+]);
+const blockers: ExhibitorDeletionBlocker[] = [];
+if (!couponsSnap.empty) blockers.push('coupons');
+if (shopBillingDoc.exists) blockers.push('shop-billing');
+if (!billingPaymentsSnap.empty) blockers.push('billing-payments');
+if (!reviewsSnap.empty) blockers.push('reviews');
+if (!stampsSnap.empty) blockers.push('stamps');
+if (adPlacementDoc.exists) blockers.push('ad-placement');
+if (!pushRequestsSnap.empty) blockers.push('push-requests');
+return blockers;
+},
+async deleteById(eventId, exhibitorId) {
+await exhibitorsRef(eventId).doc(exhibitorId).delete();
 },
 };
 
@@ -694,4 +810,92 @@ await reissueExhibitorPassword(
 { eventId: input.eventId, exhibitorId: exhibitor.id, eventName: input.eventName},
 deps,
 );
+}
+
+// ─── 管理人による編集・削除 ───
+
+/**
+* 参加店の基本情報（名前・メール・種類）を管理人が編集する。
+* 間違えて登録した参加店の訂正が目的。アクセスコード（パスワード）の
+* ハッシュには一切触れない（変更は再発行の仕事）。
+* - 名前: 空は 400。
+* - メール: 形式が不正なら 400。同じプロジェクト内で他の参加店が
+*   使っているメールへの変更は 409（登録時の重複は従来どおり 400 で、
+*   編集時だけ「競合」として 409 にする）。
+* - 種類: 'shop'（参加店）↔ 'advertiser'（協賛）の切り替え。
+* 指定されなかった項目は変更しない。
+*/
+export async function updateExhibitorByOrganizer(
+input: {
+eventId: string;
+exhibitorId: string;
+name?: string;
+email?: string;
+kind?: ExhibitorKind;
+},
+deps: ExhibitorAccessDeps = defaultDeps,
+): Promise<StoredExhibitorAccess> {
+const exhibitor = await deps.store.getById(input.eventId, input.exhibitorId);
+if (!exhibitor) throw new ExhibitorAccessError('参加店が見つかりません', 404);
+
+const patch: { name?: string; email?: string; kind?: ExhibitorKind } = {};
+if (input.name !== undefined) {
+const name = input.name.trim();
+if (!name) throw new ExhibitorAccessError('参加店名が必要です', 400);
+if (name !== exhibitor.name) patch.name = name;
+}
+if (input.email !== undefined) {
+const rawEmail = input.email.trim();
+if (!rawEmail) throw new ExhibitorAccessError('メールアドレスが必要です', 400);
+const email = normalizeExhibitorEmail(rawEmail);
+if (!isValidExhibitorEmail(email)) {
+throw new ExhibitorAccessError('メールアドレスの形式が正しくありません', 400);
+}
+if (email !== exhibitor.email) {
+const duplicate = await deps.store.findByEmail(input.eventId, email);
+if (duplicate && duplicate.id !== exhibitor.id) {
+throw new ExhibitorAccessError(
+'そのメールアドレスはこのプロジェクトで既に登録されています',
+409,
+);
+}
+patch.email = email;
+}
+}
+if (input.kind !== undefined && input.kind !== exhibitor.kind) {
+patch.kind = input.kind;
+}
+if (Object.keys(patch).length > 0) {
+await deps.store.updateBasics(input.eventId, exhibitor.id, patch);
+}
+return { ...exhibitor, ...patch };
+}
+
+/**
+* 参加店を管理人が削除する。間違えて登録した参加店の取り消しが目的。
+* クーポン・店舗課金・レビュー・スタンプ・広告・プッシュ依頼の履歴が
+* ある参加店は 409 で拒否する（履歴ごと消すと台帳が壊れるため）。
+* 履歴が無ければドキュメントごと削除する。参加店は Firebase Auth の
+* アカウントを持たないので、Auth 側の後片付けは無い。
+*/
+export async function deleteExhibitorByOrganizer(
+input: { eventId: string; exhibitorId: string },
+deps: ExhibitorAccessDeps = defaultDeps,
+): Promise<void> {
+const exhibitor = await deps.store.getById(input.eventId, input.exhibitorId);
+if (!exhibitor) throw new ExhibitorAccessError('参加店が見つかりません', 404);
+const blockers = await deps.store.findDeletionBlockers(
+input.eventId,
+exhibitor.id,
+);
+if (blockers.length > 0) {
+const labels = blockers
+.map((blocker) => EXHIBITOR_DELETION_BLOCKER_LABELS[blocker])
+.join('・');
+throw new ExhibitorAccessError(
+`この参加店には${labels}の履歴があるため削除できません`,
+409,
+);
+}
+await deps.store.deleteById(input.eventId, exhibitor.id);
 }
