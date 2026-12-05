@@ -3113,6 +3113,48 @@ export const ADMIN_TEXT = {
     zh: '参展商登记失败',
     ko: '출점자 등록에 실패했습니다',
   },
+  exhibitorEditButton: {
+    ja: '編集',
+    en: 'Edit',
+    zh: '编辑',
+    ko: '편집',
+  },
+  exhibitorEditingTitle: {
+    ja: '「{name}」の編集',
+    en: 'Edit “{name}”',
+    zh: '编辑“{name}”',
+    ko: '“{name}” 편집',
+  },
+  exhibitorUpdated: {
+    ja: '参加店の情報を更新しました',
+    en: 'Exhibitor information updated',
+    zh: '参展商信息已更新',
+    ko: '출점자 정보를 수정했습니다',
+  },
+  exhibitorUpdateFailed: {
+    ja: '参加店の更新に失敗しました',
+    en: 'Failed to update the exhibitor',
+    zh: '参展商更新失败',
+    ko: '출점자 수정에 실패했습니다',
+  },
+  exhibitorDeleteConfirm: {
+    ja: '参加店「{name}」を削除しますか？この操作は取り消せません。クーポンや課金などの履歴がある参加店は削除できません。',
+    en: 'Delete the exhibitor “{name}”? This cannot be undone. Exhibitors with coupons, billing or other history cannot be deleted.',
+    zh: '要删除参展商“{name}”吗？此操作无法撤销。有优惠券、收费等历史记录的参展商无法删除。',
+    ko: '출점자 “{name}”을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다. 쿠폰이나 과금 등의 이력이 있는 출점자는 삭제할 수 없습니다.',
+  },
+  exhibitorDeleted: {
+    ja: '参加店を削除しました',
+    en: 'Exhibitor deleted',
+    zh: '参展商已删除',
+    ko: '출점자를 삭제했습니다',
+  },
+  exhibitorDeleteFailed: {
+    ja: '参加店の削除に失敗しました',
+    en: 'Failed to delete the exhibitor',
+    zh: '参展商删除失败',
+    ko: '출점자 삭제에 실패했습니다',
+  },
   couponsCountTitle: {
     ja: 'クーポン（{count} / {cap}件）',
     en: 'Coupons ({count} / {cap})',
