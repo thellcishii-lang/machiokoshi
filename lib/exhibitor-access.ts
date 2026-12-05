@@ -209,13 +209,10 @@ return { ok: true, value };
 
 // ─── セッション ───
 
-/**
-* 参加店セッション（カスタムトークン）の合成 uid。
-* そのプロジェクト配下だけを指す一時的な ID で、Auth のアカウントではない。
-*/
-export function exhibitorSessionUid(eventId: string, exhibitorId: string): string {
-return `exhibitor:${eventId}:${exhibitorId}`;
-}
+// 合成 uid の組み立て・分解はクライアント側と共有する lib
+// （lib/exhibitor-session-uid.ts）に切り出した。発行・検証の経路は
+// 従来どおりで、既存の import 互換のためここからも公開する。
+export { exhibitorSessionUid } from './exhibitor-session-uid';
 
 // ─── エラー ───
 

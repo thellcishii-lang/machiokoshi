@@ -24,6 +24,10 @@ import {
   type Locale,
 } from '@/lib/i18n';
 import { redeemText, uiText } from '@/lib/ui-text';
+import {
+  isExhibitorSessionForEvent,
+  parseExhibitorSessionUid,
+} from '@/lib/exhibitor-session-uid';
 import { specialSiteShopUrl, specialSiteUrl } from '@/lib/special-site';
 import { themeCssVars } from '@/lib/theme-color';
 import PasswordInput from '@/components/PasswordInput';
@@ -352,6 +356,13 @@ export default function ExhibitorShopPage() {
 
   useEffect(() => {
     if (!user) return;
+    // Auth のセッションはオリジンに1つだけ。別プロジェクトの参加店
+    // セッションが生きている状態でこの画面を開くと、exhibitor-me は必ず
+    // 403 になり、「このプロジェクトに登録されていない」という誤った
+    // 案内になっていた。セッションがこのプロジェクトの参加店のもので
+    // ない間は取得自体をせず、下のログインフォームでこのプロジェクト用に
+    // ログインし直してもらう（消込画面と同じ作法）。
+    if (!isExhibitorSessionForEvent(user.uid, eventId)) return;
     const loadKey = `${user.uid}:${eventId}`;
     if (loadedForRef.current === loadKey) return;
     loadedForRef.current = loadKey;
@@ -1073,13 +1084,40 @@ export default function ExhibitorShopPage() {
 
   if (!authReady) return <main style={containerStyle}>{uiText(locale, 'loading')}</main>;
 
-  if (!user) {
+  // 今のセッションがこのプロジェクトの参加店のものか。別プロジェクトの
+  // 参加店セッション保持中は店舗ページを出さず、このプロジェクトの
+  // ログインフォームを出す（ログインでこのプロジェクト用に切り替わる）。
+  // セッションが無い場合も同じフォーム。
+  const sessionRef = user ? parseExhibitorSessionUid(user.uid) : null;
+  const isOwnExhibitorSession =
+    sessionRef !== null && sessionRef.eventId === eventId;
+  const foreignExhibitorSession =
+    sessionRef !== null && sessionRef.eventId !== eventId;
+
+  if (!user || !isOwnExhibitorSession) {
     return (
       <main style={{ ...containerStyle, ...themeCssVars(themeColor) } as React.CSSProperties}>
         {brandRow(languagePills)}
         <h1 style={{ fontSize: 20, fontWeight: 800, margin: '18px 0 0' }}>
           {redeemText(locale, 'shopLoginTitle')}
         </h1>
+        {foreignExhibitorSession && (
+          <div
+            style={{
+              ...cardStyle,
+              marginTop: 14,
+              padding: '12px 16px',
+              fontSize: 14,
+              fontWeight: 600,
+              lineHeight: 1.6,
+              color: '#92400e',
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fde68a',
+            }}
+          >
+            {redeemText(locale, 'foreignSessionNote')}
+          </div>
+        )}
         <section style={{ ...cardStyle, padding: 16, marginTop: 14 }}>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
             {redeemText(locale, 'emailLabel')}
