@@ -12,6 +12,12 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { authAdmin, db } from './firebase-admin';
 import { resolveMemberIdFromClaims } from './event-member-auth';
+import { EVENT_SUBCOLLECTIONS } from './event';
+import { getEvent } from './event-store';
+import { buildNotices, listCampaigns } from './event-push';
+import { listClaimsByMember } from './event-coupon';
+import { EVENT_FREE_COUPONS_COLLECTION } from './event-stamp';
+import { resolveLocale } from './i18n';
 
 export const PORTAL_PROFILES_COLLECTION = 'portalProfiles';
 export const PORTAL_MEMBERS_COLLECTION = 'portalMembers';
@@ -246,4 +252,56 @@ export function countUnreadNotices(
 ): number {
   if (!lastSeenAt) return notices.length;
   return notices.filter((n) => (n.sentAt ?? '') > lastSeenAt).length;
+}
+
+/**
+ * ポータルに並ぶ参加先タイルを1件組み立てる（ポータルのホーム取得と、
+ * 共通ポータルへの同期（lib/portal-link.ts）で共用する単一の計算元）。
+ * 購読者レコードが無い（参加していない）プロジェクトは null。
+ * profile は通知オフの判定にだけ使う（不要なら null でよい）。
+ */
+export async function buildPortalTile(
+  eventId: string,
+  memberId: string,
+  profile: PortalProfile | null,
+): Promise<PortalTile | null> {
+  const event = await getEvent(eventId);
+  if (!event) return null;
+  const subscriberSnap = await db
+    .collection('events')
+    .doc(eventId)
+    .collection(EVENT_SUBCOLLECTIONS.subscribers)
+    .doc(memberId)
+    .get();
+  if (!subscriberSnap.exists) return null;
+  const sub = subscriberSnap.data() ?? {};
+  const locale = resolveLocale(sub.lang, event.defaultLocale);
+
+  const campaigns = await listCampaigns(eventId);
+  const notices = buildNotices(campaigns, locale, event.defaultLocale);
+  const lastSeenAt =
+    typeof sub.lastNoticeSeenAt === 'string' ? sub.lastNoticeSeenAt : null;
+  const unreadCount = countUnreadNotices(notices, lastSeenAt);
+
+  const claims = await listClaimsByMember(eventId, memberId);
+  const claimedCount = claims.filter((c) => c.status === 'claimed').length;
+  const freeSnap = await db
+    .collection('events')
+    .doc(eventId)
+    .collection(EVENT_FREE_COUPONS_COLLECTION)
+    .where('memberId', '==', memberId)
+    .get();
+  const freeCount = freeSnap.docs.filter(
+    (d) => d.data().status === 'active',
+  ).length;
+
+  return {
+    eventId,
+    name: event.name,
+    themeColor: event.themeColor,
+    url: `/e/${eventId}`,
+    unreadCount,
+    couponCount: claimedCount + freeCount,
+    muted: profile?.mutedEventIds.includes(eventId) ?? false,
+  };
 }

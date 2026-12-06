@@ -21,6 +21,7 @@ import { isLocale, normalizeLocale, type Locale } from './i18n';
 import { getEvent } from './event-store';
 import { memberIdForDevice } from './event-coupon';
 import { isPortalEventMuted, recordPortalMembership } from './portal';
+import { syncUnifiedPortalTile } from './portal-link';
 
 export function memberIdForPhone(phoneE164: string): string {
   return createHash('sha256').update(phoneE164.trim()).digest('hex');
@@ -180,6 +181,14 @@ async function registerMember(
     await recordPortalMembership(memberId, eventId);
   } catch (error) {
     console.warn('[EVENT] ポータルの参加先記録をスキップ:', error);
+  }
+
+  // 共通ポータル（push-taro.com）へ参加先タイルを同期する（失敗しても登録は
+  // 成立。共有シークレット未設定の間は無動作）。
+  try {
+    await syncUnifiedPortalTile(eventId, memberId);
+  } catch (error) {
+    console.warn('[EVENT] 共通ポータルへのタイル同期をスキップ:', error);
   }
 
   // 配信は言語別 FCM トピック宛て。失敗しても登録自体は成立させる。

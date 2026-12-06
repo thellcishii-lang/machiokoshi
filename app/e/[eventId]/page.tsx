@@ -842,6 +842,9 @@ export default function EventVisitorPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
   const [event, setEvent] = useState<PublicEvent | null>(null);
+  // 連携ボタンの飛び先（共通ポータルのセッション発行 URL）。登録状態の
+  // 確認レスポンスで受け取る。届くまでは従来のアプリ内ポータルへ進む。
+  const [portalUrl, setPortalUrl] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
   const [user, setUser] = useState<User | null>(null);
   const [locale, setLocale] = useState<Locale>('ja');
@@ -988,7 +991,12 @@ export default function EventVisitorPage() {
         });
         if (!res.ok || cancelled) return;
         const data = await res.json().catch(() => ({}));
-        if (cancelled || data.registered !== true) return;
+        if (cancelled) return;
+        // 連携ボタンの飛び先（共通ポータル）は登録の有無によらず受け取る
+        if (typeof data.portalUrl === 'string' && data.portalUrl) {
+          setPortalUrl(data.portalUrl);
+        }
+        if (data.registered !== true) return;
         // 登録の段階にいるときだけ利用画面へ進める（電話番号入力中
         // などの段階は邪魔しない）
         setPhase((p) => (p === 'register' ? 'done' : p));
@@ -1614,7 +1622,7 @@ export default function EventVisitorPage() {
           </div>
         </div>
         <a
-          href="/portal"
+          href={portalUrl ?? '/portal'}
           style={{
             background: '#b45309',
             color: '#fff',

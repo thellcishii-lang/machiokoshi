@@ -7,11 +7,22 @@
 // 町おこしのプロジェクトは常設で、スケジューラ（event-tick）は日次
 // リセットを行わないため、購読者レコードが存在することがそのまま
 // 「登録済み」を意味する（リセットやラウンドでの絞り込みは無い）。
+//
+// ついでに2つ返す・行う:
+// - portalUrl: 連携ボタンの飛び先（共通ポータルのセッション発行 URL。
+//   本人キーを含むため、このルートで組み立てて画面へ渡す）。
+// - 登録済みなら、共通ポータルへタイルのバッジ数を同期する
+//   （プロジェクトトップを開いたタイミングの最新化。送信は変化時のみで、
+//   共有シークレット未設定の間は無動作。lib/portal-link.ts）。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { EVENT_SUBCOLLECTIONS } from '@/lib/event';
 import { memberIdFromRequest } from '@/lib/event-member-auth';
 import { getEvent } from '@/lib/event-store';
+import {
+  buildUnifiedPortalSessionUrl,
+  syncUnifiedPortalTile,
+} from '@/lib/portal-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,5 +47,16 @@ export async function GET(
     .collection(EVENT_SUBCOLLECTIONS.subscribers)
     .doc(memberId)
     .get();
-  return NextResponse.json({ registered: subscriberSnap.exists });
+  const registered = subscriberSnap.exists;
+
+  if (registered) {
+    // プロジェクトトップ表示のタイミングで共通ポータルのバッジを最新化する
+    // （失敗しても状態確認は止めない。sync 側でも例外は握りつぶす）。
+    await syncUnifiedPortalTile(eventId, memberId).catch(() => {});
+  }
+
+  return NextResponse.json({
+    registered,
+    portalUrl: buildUnifiedPortalSessionUrl(memberId),
+  });
 }
