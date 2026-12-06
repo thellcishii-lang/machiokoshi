@@ -13,6 +13,10 @@ import {
   UpdateEventInput,
 } from '@/lib/event-store';
 import { canDeleteEvent } from '@/lib/event';
+import {
+  listEventMemberIds,
+  removeUnifiedPortalTilesForEvent,
+} from '@/lib/portal-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -136,11 +140,16 @@ export async function DELETE(
     );
   }
 
+  // 共通ポータルのタイル削除用に、参加者（購読者）の控えを削除前に取る
+  // （削除後は購読者レコード自体が消えるため）。
+  const memberIds = await listEventMemberIds(eventId).catch(
+    () => [] as string[],
+  );
+
   try {
     // イベント本体・全サブコレクション・Storage の案内 PDF を消す。
     // 最終レポート（event_reports / event_report_backups）は残る。
     await deleteEventCompletely(eventId);
-    return NextResponse.json({ ok: true });
   } catch (error) {
     return NextResponse.json(
       {
@@ -150,4 +159,10 @@ export async function DELETE(
       { status: 500 },
     );
   }
+
+  // 共通ポータルからこのプロジェクトのタイルを全員分消す
+  // （失敗しても削除自体は成立。共有シークレット未設定の間は無動作）。
+  await removeUnifiedPortalTilesForEvent(eventId, memberIds).catch(() => {});
+
+  return NextResponse.json({ ok: true });
 }

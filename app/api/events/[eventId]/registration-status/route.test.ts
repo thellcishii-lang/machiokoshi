@@ -2,6 +2,7 @@
 // 登録状態確認 API を検証する:
 // - 購読者レコードがある端末は registered: true
 // - 無い端末は registered: false
+// - 連携ボタンの飛び先（共通ポータルのセッション発行 URL）も返す
 // - 認証が無ければ 401、プロジェクトが無ければ 404
 // 認証は実物の memberIdFromRequest（lib/event-member-auth.ts）を通し、
 // 端末認証（SMSオフ既定）では匿名認証の uid から memberId が導かれる。
@@ -37,6 +38,7 @@ vi.mock('@/lib/organizers', () => ({
 
 import { GET } from './route';
 import { memberIdForDevice } from '@/lib/event-coupon';
+import { buildUnifiedPortalSessionUrl } from '@/lib/portal-link';
 
 const EVENT_ID = 'event-1';
 const DEVICE_UID = 'anon-uid-xyz';
@@ -71,7 +73,11 @@ describe('GET /api/events/[eventId]/registration-status', () => {
   it('購読者レコードがある端末は registered: true', async () => {
     const response = await callGet('token');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ registered: true });
+    // 連携ボタンの飛び先（共通ポータル）も一緒に返す
+    expect(await response.json()).toEqual({
+      registered: true,
+      portalUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
+    });
     // 本人キーは登録時と同じ導出（端末 uid のハッシュ）で引く
     expect(mocks.subscriberDoc).toHaveBeenCalledWith(memberIdForDevice(DEVICE_UID));
   });
@@ -80,7 +86,10 @@ describe('GET /api/events/[eventId]/registration-status', () => {
     mocks.subscriberGet.mockResolvedValue({ exists: false });
     const response = await callGet('token');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ registered: false });
+    expect(await response.json()).toEqual({
+      registered: false,
+      portalUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
+    });
   });
 
   it('認証が無ければ 401 で、購読者は引かない', async () => {
