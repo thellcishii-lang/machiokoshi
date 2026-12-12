@@ -40,6 +40,7 @@ import { uiText } from '@/lib/ui-text';
 import { specialSiteUrl } from '@/lib/special-site';
 import { themeCssVars, themePalette } from '@/lib/theme-color';
 import PoweredByFooter from '@/components/PoweredByFooter';
+import { VisitorAuthenticatorLink } from '@/components/VisitorAuthenticatorLink';
 import StampCelebration from '@/components/StampCelebration';
 import {
   isCelebratedInStorage,
@@ -1678,6 +1679,18 @@ export default function EventVisitorPage() {
           })}
         </div>
       </header>
+
+      {/* 機種変更にそなえる Authenticator 連携の入口。言語選択の下に
+          常時出すため、新しい端末（未登録）でも引き継ぎの入口に届く。
+          連携は任意で、登録フローには干渉しない。SMS 認証（電話番号
+          キー）のプロジェクトは電話番号が本人キーのため対象外。 */}
+      {event.smsAuthEnabled !== true && (
+        <VisitorAuthenticatorLink
+          locale={locale}
+          mode={phase === 'done' ? 'registered' : 'unregistered'}
+          accent={VIOLET}
+        />
+      )}
 
       <section style={{ marginTop: 20 }}>
         <a
