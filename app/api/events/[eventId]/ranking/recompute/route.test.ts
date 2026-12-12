@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 const mocks = vi.hoisted(() => ({
   requireEventOwner: vi.fn(),
   computeWeeklyRanking: vi.fn(),
+  computeMonthlyRanking: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -18,6 +19,7 @@ vi.mock('@/lib/event-ranking', async (importOriginal) => {
   return {
     ...actual,
     computeWeeklyRanking: mocks.computeWeeklyRanking,
+    computeMonthlyRanking: mocks.computeMonthlyRanking,
   };
 });
 
@@ -47,6 +49,17 @@ beforeEach(() => {
   mocks.computeWeeklyRanking.mockImplementation(
     async (_db: unknown, _eventId: string, period: { start: string; end: string }) => ({
       weekKey: period.start,
+      periodStart: period.start,
+      periodEnd: period.end,
+      entries: [],
+      computedAt: '2026-11-18T03:00:00.000Z',
+    }),
+  );
+  // ルートは月間もあわせて再計算するため、こちらもモックする
+  // （モックしないと実物の計算が db: {} で落ちる）
+  mocks.computeMonthlyRanking.mockImplementation(
+    async (_db: unknown, _eventId: string, period: { start: string; end: string }) => ({
+      monthKey: period.start,
       periodStart: period.start,
       periodEnd: period.end,
       entries: [],

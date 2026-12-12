@@ -22,6 +22,10 @@ import { getEvent } from './event-store';
 import { memberIdForDevice } from './event-coupon';
 import { isPortalEventMuted, recordPortalMembership } from './portal';
 import { syncUnifiedPortalTile } from './portal-link';
+import {
+  SUBSCRIBER_CARRY_FIELD,
+  subscriberCarryRestoreFields,
+} from './authenticator';
 
 export function memberIdForPhone(phoneE164: string): string {
   return createHash('sha256').update(phoneE164.trim()).digest('hex');
@@ -152,6 +156,19 @@ async function registerMember(
     return { ok: false, status: response.status, error: response.error };
   }
 
+  // Authenticator 引き継ぎで預けられた進行状態（スタンプの周・ログイン
+  // ボーナス等。lib/authenticator.ts）が members にあれば、今回の登録で
+  // 購読者ドキュメントへ復元して預かり分を消す。
+  const carryFields = memberSnap.exists
+    ? subscriberCarryRestoreFields(
+        memberSnap.data()?.[SUBSCRIBER_CARRY_FIELD],
+        subscriberSnap.exists ? subscriberSnap.data() : null,
+      )
+    : {};
+  const hasCarry =
+    memberSnap.exists &&
+    memberSnap.data()?.[SUBSCRIBER_CARRY_FIELD] !== undefined;
+
   const batch = db.batch();
   if (!memberSnap.exists) {
     batch.set(memberRef, {
@@ -160,20 +177,31 @@ async function registerMember(
       lastRegisteredAt: FieldValue.serverTimestamp(),
     });
   } else {
-    batch.update(memberRef, { lastRegisteredAt: FieldValue.serverTimestamp() });
+    batch.update(memberRef, {
+      lastRegisteredAt: FieldValue.serverTimestamp(),
+      ...(hasCarry ? { [SUBSCRIBER_CARRY_FIELD]: FieldValue.delete() } : {}),
+    });
   }
   // 言語は個人の選択を優先し、無ければイベントのデフォルト言語で登録する
   const lang = normalizeLocale(input.lang, event.defaultLocale);
   const previousLang = alreadyRegistered
     ? normalizeLocale(subscriberSnap.data()?.lang, event.defaultLocale)
     : null;
-  batch.set(subscriberRef, {
-    memberId,
-    fcmToken: input.fcmToken,
-    lang,
-    registeredDate: today,
-    updatedAt: FieldValue.serverTimestamp(),
-  });
+  // 再登録はトークンの更新として扱うため、購読者ドキュメントの他の項目
+  // （stampRound・ログインボーナス・入場用QR・お知らせ最終確認時刻）は
+  // 上書きで消さずに残す（merge）。引き継ぎの預かり分もここで復元する。
+  batch.set(
+    subscriberRef,
+    {
+      memberId,
+      fcmToken: input.fcmToken,
+      lang,
+      registeredDate: today,
+      ...carryFields,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
   await batch.commit();
 
   // マルチテナント: 参加先としてポータルの逆引きに積む（失敗しても登録は成立）。
