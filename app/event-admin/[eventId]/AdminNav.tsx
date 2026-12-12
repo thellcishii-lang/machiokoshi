@@ -120,6 +120,13 @@ const adsIcon = (
   </NavIcon>
 );
 
+const aiIcon = (
+  <NavIcon>
+    <path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z" />
+    <path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+  </NavIcon>
+);
+
 const externalIcon = (
   <NavIcon>
     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -237,6 +244,7 @@ export function AdminNav({
         { key: '⑧', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSiteEdit'), icon: siteEditIcon },
         { key: '⑨', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: adsIcon },
         { key: '⑩', href: `/event-admin/${eventId}/push-requests`, label: adminText(locale, 'navPushRequests'), icon: pushIcon },
+        { key: '⑪', href: `/event-admin/${eventId}/ai-settings`, label: adminText(locale, 'navAiSettings'), icon: aiIcon },
         // 特設サイトは本家（push-taro.com）上の公開ページ。宣伝に使う
         // URL へすぐ飛べるよう、末尾に外部リンクとして置く。
         {

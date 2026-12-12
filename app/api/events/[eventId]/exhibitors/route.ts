@@ -3,7 +3,7 @@
 // 登録すると、そのイベント専用のログインパスワード（アクセスコード）が発行
 // され、出店者のメールアドレス宛てに送信される（lib/exhibitor-access.ts）。
 // 出店者は Firebase Auth のアカウントを持たない。
-// 店舗課金オプションが有効な契約では、登録時に住所（管理用・非公開）が
+// 課金オプションが有効な契約では、登録時に住所（管理用・非公開）が
 // 必須になる。画面側は GET の billingAddressRequired で入力欄の出し分けを
 // 行い、サーバー側でも同じ条件で必須を強制する。
 import { NextResponse } from 'next/server';
@@ -18,7 +18,7 @@ import { findOrganizerByOwnerUid } from '@/lib/organizers';
 
 export const dynamic = 'force-dynamic';
 
-/** 店舗課金オプションが有効な契約かどうか（住所必須の判定）。 */
+/** 課金オプションが有効な契約かどうか（住所必須の判定）。 */
 async function isBillingOptionEnabled(ownerUid: string): Promise<boolean> {
   const organizer = await findOrganizerByOwnerUid(ownerUid);
   return organizer?.billingOptionEnabled === true;
@@ -61,7 +61,7 @@ export async function POST(
   // それ以外は参加店（'shop'）として発行する。
   const kind = parseExhibitorKind(body.kind);
 
-  // 店舗課金オプションが有効な契約では住所が必須（画面の出し分けに
+  // 課金オプションが有効な契約では住所が必須（画面の出し分けに
   // 頼らず、サーバー側でも強制する）。
   const addressRequired = await isBillingOptionEnabled(guard.uid);
   const addressResult = parseRegistrationAddress(body.address, addressRequired);
