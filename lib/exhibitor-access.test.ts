@@ -226,7 +226,7 @@ describe('registerExhibitor', () => {
     expect(records.get(result.exhibitorId)?.kind).toBe('shop');
   });
 
-  it('協賛（advertiser）として作成でき、招待メールのログインURLが店舗ページになる', async () => {
+  it('協賛（advertiser）として作成でき、招待メールは広告主ログイン画面へ案内する', async () => {
     const { deps, records, sent } = fakeDeps();
     const result = await registerExhibitor(
       {
@@ -239,7 +239,10 @@ describe('registerExhibitor', () => {
     );
     expect(records.get(result.exhibitorId)?.kind).toBe('advertiser');
     expect(sent).toHaveLength(1);
-    expect(sent[0].html).toContain(`/e/${EVENT_ID}/shop`);
+    expect(sent[0].subject).toContain('広告主ログイン');
+    expect(sent[0].html).toContain(`/e/${EVENT_ID}/advertiser-login`);
+    expect(sent[0].html).toContain('広告主として登録');
+    expect(sent[0].html).not.toContain('参加店ログイン');
     expect(sent[0].html).not.toContain(`/e/${EVENT_ID}/redeem`);
   });
 

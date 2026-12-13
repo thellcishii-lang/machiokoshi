@@ -178,7 +178,6 @@ export default function EventCouponAdminPage() {
   // 課金オプションが有効な契約では登録時に住所が必須になる
   // （GET /exhibitors の billingAddressRequired で出し分ける）。
   const [billingAddressRequired, setBillingAddressRequired] = useState(false);
-  const [exhibitorKind, setExhibitorKind] = useState<'shop' | 'advertiser'>('shop');
   const [couponForm, setCouponForm] = useState({
     exhibitorId: '',
     title: '',
@@ -304,13 +303,12 @@ export default function EventCouponAdminPage() {
           ...(billingAddressRequired
             ? { address: exhibitorAddress.trim() }
             : {}),
-          kind: exhibitorKind,
+          kind: 'shop',
         }),
       });
       setExhibitorName('');
       setExhibitorEmail('');
       setExhibitorAddress('');
-      setExhibitorKind('shop');
       if (result?.mailSent === false) {
         // 登録は成立しているがパスワードメールが送れていない。「送信しました」
         // という成功文は出さず、警告だけを出す（警告文自体が登録の成立も伝える）。
@@ -590,14 +588,18 @@ export default function EventCouponAdminPage() {
 
   // 出店者一覧の表示対象。検索中は一致したものをすべて出し、未検索時は
   // 先頭 EXHIBITOR_PREVIEW_COUNT 社だけを既定表示（残りはアコーディオン）。
+  // 広告主（協賛）は広告管理で扱うため、この一覧には参加店だけを並べる。
+  const shopExhibitors = exhibitors.filter(
+    (exhibitor) => exhibitor.kind !== 'advertiser',
+  );
   const exhibitorQuery = exhibitorSearch.trim().toLowerCase();
   const matchedExhibitors = exhibitorQuery
-    ? exhibitors.filter(
+    ? shopExhibitors.filter(
         (exhibitor) =>
           exhibitor.name.toLowerCase().includes(exhibitorQuery) ||
           (exhibitor.email ?? '').toLowerCase().includes(exhibitorQuery),
       )
-    : exhibitors;
+    : shopExhibitors;
   const visibleExhibitors =
     exhibitorQuery || exhibitorsExpanded
       ? matchedExhibitors
@@ -806,9 +808,12 @@ export default function EventCouponAdminPage() {
 
       <section style={{ marginTop: 22 }}>
         <h2 style={sectionTitleStyle}>
-          {adminText(locale, 'exhibitorsTitle', { count: String(exhibitors.length) })}
+          {adminText(locale, 'exhibitorsTitle', { count: String(shopExhibitors.length) })}
         </h2>
-        {exhibitors.length > 0 && (
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
+          {adminText(locale, 'exhibitorAdvertiserMovedNote')}
+        </p>
+        {shopExhibitors.length > 0 && (
           <>
             <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
               {adminText(locale, 'exhibitorFilterHint')}
@@ -1108,50 +1113,6 @@ export default function EventCouponAdminPage() {
               </p>
             </>
           )}
-          <div style={{ marginBottom: 12 }}>
-            <p style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px' }}>
-              {adminText(locale, 'exhibitorKindLabel')}
-            </p>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-                marginBottom: 8,
-              }}
-            >
-              <input
-                type="radio"
-                name="exhibitor-kind"
-                checked={exhibitorKind === 'shop'}
-                onChange={() => setExhibitorKind('shop')}
-                style={{ width: 17, height: 17 }}
-              />
-              {adminText(locale, 'exhibitorKindShop')}
-            </label>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="radio"
-                name="exhibitor-kind"
-                checked={exhibitorKind === 'advertiser'}
-                onChange={() => setExhibitorKind('advertiser')}
-                style={{ width: 17, height: 17 }}
-              />
-              {adminText(locale, 'exhibitorKindAdvertiser')}
-            </label>
-          </div>
           <p style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
             {adminText(locale, 'exhibitorEmailNote')}
           </p>

@@ -65,6 +65,7 @@ const EDITABLE_FIELDS: Array<keyof UpdateEventInput> = [
   'adsEnabled',
   'adsSlots',
   'adsPrice',
+  'adsApplicationEnabled',
   // クーポン投稿設定（全体オンオフ・投稿方式）。保存先はクーポン管理画面で、
   // 部分更新で受ける。検証・正規化は updateEvent 側。
   'couponSettings',
