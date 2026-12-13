@@ -219,6 +219,9 @@ vi.mock('./event-stamp', () => ({
       ? { rewardType: 'benefit', benefitText: event.stampBenefitText }
       : { rewardType: 'free-dish', benefitText: '' },
 }));
+vi.mock('./event-gacha', () => ({
+  EVENT_GACHA_DRAWS_COLLECTION: 'gachaDraws',
+}));
 vi.mock('./event-review', () => ({
   EVENT_REVIEWS_COLLECTION: 'reviews',
   reviewIdFor: (memberId: string, exhibitorId: string) =>
@@ -789,5 +792,118 @@ describe('transferMemberData（新端末が既に登録済みの場合のマー�
     const member = get(`events/event-2/members/${MEMBER_NEW}`);
     expect(member?.deviceUid).toBe(UID_NEW);
     expect(member?.[SUBSCRIBER_CARRY_FIELD]?.stampRound).toBe(1);
+  });
+});
+
+describe('transferMemberData（ガチャの引き継ぎ）', () => {
+  it('旧端末の抽選記録と当選クーポンが新 memberId へ移動する', async () => {
+    put(`events/${EVENT_ID}`, { name: 'テストプロジェクト' });
+    put(`events/${EVENT_ID}/members/${MEMBER_OLD}`, {
+      authMethod: 'device',
+      deviceUid: UID_OLD,
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+    });
+    put(`events/${EVENT_ID}/gachaDraws/${MEMBER_OLD}`, {
+      memberId: MEMBER_OLD,
+      rank: 1,
+      prizeName: '500円引きクーポン',
+      freeCouponId: 'gacha-coupon-old',
+      drawnAt: new Date('2026-12-10T00:00:00Z'),
+    });
+    put(`events/${EVENT_ID}/freeCoupons/gacha-coupon-old`, {
+      memberId: MEMBER_OLD,
+      kind: 'gacha',
+      round: 1,
+      gachaRank: 1,
+      prizeName: '500円引きクーポン',
+      status: 'active',
+      issuedAt: new Date('2026-12-10T00:00:00Z'),
+    });
+    put(`portalMembers/${MEMBER_OLD}`, { eventIds: [EVENT_ID] });
+
+    await transferMemberData(
+      { uid: UID_OLD, memberId: MEMBER_OLD },
+      { uid: UID_NEW, memberId: MEMBER_NEW },
+    );
+
+    const draw = get(`events/${EVENT_ID}/gachaDraws/${MEMBER_NEW}`);
+    expect(draw?.memberId).toBe(MEMBER_NEW);
+    expect(draw?.rank).toBe(1);
+    expect(mocks.store.has(`events/${EVENT_ID}/gachaDraws/${MEMBER_OLD}`)).toBe(false);
+    expect(get(`events/${EVENT_ID}/freeCoupons/gacha-coupon-old`)?.memberId).toBe(
+      MEMBER_NEW,
+    );
+  });
+
+  it('両端末で引いていたら新しい方の記録が残り、もう一方の当選クーポンは消える', async () => {
+    put(`events/${EVENT_ID}`, { name: 'テストプロジェクト' });
+    put(`events/${EVENT_ID}/members/${MEMBER_OLD}`, {
+      authMethod: 'device',
+      deviceUid: UID_OLD,
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+    });
+    put(`events/${EVENT_ID}/members/${MEMBER_NEW}`, {
+      authMethod: 'device',
+      deviceUid: UID_NEW,
+      createdAt: new Date('2026-12-11T00:00:00Z'),
+    });
+    // 旧: 12/10 に当選 / 新: 12/12 にハズレ（新しい方が残る）
+    put(`events/${EVENT_ID}/gachaDraws/${MEMBER_OLD}`, {
+      memberId: MEMBER_OLD,
+      rank: 1,
+      prizeName: '500円引きクーポン',
+      freeCouponId: 'gacha-coupon-old',
+      drawnAt: new Date('2026-12-10T00:00:00Z'),
+    });
+    put(`events/${EVENT_ID}/freeCoupons/gacha-coupon-old`, {
+      memberId: MEMBER_OLD,
+      kind: 'gacha',
+      round: 1,
+      gachaRank: 1,
+      prizeName: '500円引きクーポン',
+      status: 'active',
+      issuedAt: new Date('2026-12-10T00:00:00Z'),
+    });
+    put(`events/${EVENT_ID}/gachaDraws/${MEMBER_NEW}`, {
+      memberId: MEMBER_NEW,
+      rank: null,
+      prizeName: null,
+      freeCouponId: null,
+      drawnAt: new Date('2026-12-12T00:00:00Z'),
+    });
+    put(`portalMembers/${MEMBER_OLD}`, { eventIds: [EVENT_ID] });
+
+    await transferMemberData(
+      { uid: UID_OLD, memberId: MEMBER_OLD },
+      { uid: UID_NEW, memberId: MEMBER_NEW },
+    );
+
+    const draw = get(`events/${EVENT_ID}/gachaDraws/${MEMBER_NEW}`);
+    expect(draw?.rank).toBeNull();
+    expect(mocks.store.has(`events/${EVENT_ID}/gachaDraws/${MEMBER_OLD}`)).toBe(false);
+    // 旧の当選クーポンは残らない（1人1回を守る）
+    expect(mocks.store.has(`events/${EVENT_ID}/freeCoupons/gacha-coupon-old`)).toBe(
+      false,
+    );
+  });
+
+  it('ガチャの抽選記録しか無いプロジェクトも拾って移動する', async () => {
+    put('events/event-gacha-only', { name: 'ガチャだけのプロジェクト' });
+    put(`events/event-gacha-only/gachaDraws/${MEMBER_OLD}`, {
+      memberId: MEMBER_OLD,
+      rank: null,
+      prizeName: null,
+      freeCouponId: null,
+      drawnAt: new Date('2026-12-10T00:00:00Z'),
+    });
+
+    const { transferredEventIds } = await transferMemberData(
+      { uid: UID_OLD, memberId: MEMBER_OLD },
+      { uid: UID_NEW, memberId: MEMBER_NEW },
+    );
+    expect(transferredEventIds).toEqual(['event-gacha-only']);
+    expect(get(`events/event-gacha-only/gachaDraws/${MEMBER_NEW}`)?.memberId).toBe(
+      MEMBER_NEW,
+    );
   });
 });

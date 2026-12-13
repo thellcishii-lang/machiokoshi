@@ -32,7 +32,9 @@
  *   - プロジェクトごとの members（本人確認レコード）
  *   - プロジェクトごとの claims / redemptions（クーポンの取得・消込記録）
  *   - プロジェクトごとの stamps（スタンプ記録）と freeCoupons
- *     （スタンプ達成・ログインボーナスの無料クーポン）
+ *     （スタンプ達成・ログインボーナスの無料クーポンとガチャ当選クーポン）
+ *   - プロジェクトごとの gachaDraws（ガチャの抽選記録。移動しないと
+ *     新端末で引き直せてしまうため、当選クーポンと一緒に移す）
  *   - プロジェクトごとの reviews（レビュー。1人1店1件の本人記録のため、
  *     移動しないと新端末で同じ店に二重投稿できてしまう。写真の Storage
  *     上のファイルはそのまま残し、レビュー側の photoUrls は変えない）
@@ -71,6 +73,7 @@ import {
   stampIdFor,
 } from './event-stamp';
 import { EVENT_REVIEWS_COLLECTION, reviewIdFor } from './event-review';
+import { EVENT_GACHA_DRAWS_COLLECTION } from './event-gacha';
 import {
   loginBonusStateFields,
   parseLoginBonusState,
@@ -579,6 +582,7 @@ async function discoverTransferEventIds(oldMemberId: string): Promise<string[]> 
         EVENT_STAMPS_COLLECTION,
         EVENT_FREE_COUPONS_COLLECTION,
         EVENT_REVIEWS_COLLECTION,
+        EVENT_GACHA_DRAWS_COLLECTION,
         EVENT_SUBCOLLECTIONS.claims,
       ];
       for (const collection of probes) {
@@ -648,8 +652,14 @@ class BatchWriter {
   }
 }
 
-function freeCouponKind(data: Record<string, unknown>): 'stamp' | 'login' {
-  return data.kind === 'login' ? 'login' : 'stamp';
+function freeCouponKind(
+  data: Record<string, unknown>,
+): 'stamp' | 'login' | 'gacha' {
+  return data.kind === 'login'
+    ? 'login'
+    : data.kind === 'gacha'
+      ? 'gacha'
+      : 'stamp';
 }
 
 function freeCouponRound(data: Record<string, unknown>): number {
@@ -676,6 +686,9 @@ async function transferEventMemberData(
   const stampsRef = base.collection(EVENT_STAMPS_COLLECTION);
   const freeCouponsRef = base.collection(EVENT_FREE_COUPONS_COLLECTION);
   const reviewsRef = base.collection(EVENT_REVIEWS_COLLECTION);
+  const gachaDrawsRef = base.collection(EVENT_GACHA_DRAWS_COLLECTION);
+  const oldGachaRef = gachaDrawsRef.doc(oldKeys.memberId);
+  const newGachaRef = gachaDrawsRef.doc(newKeys.memberId);
 
   const oldMemberRef = membersRef.doc(oldKeys.memberId);
   const newMemberRef = membersRef.doc(newKeys.memberId);
@@ -700,6 +713,8 @@ async function transferEventMemberData(
     newFreeSnap,
     oldReviewsSnap,
     newReviewsSnap,
+    oldGachaSnap,
+    newGachaSnap,
   ] = await Promise.all([
     oldMemberRef.get(),
     newMemberRef.get(),
@@ -715,6 +730,8 @@ async function transferEventMemberData(
     freeCouponsRef.where('memberId', '==', newKeys.memberId).get(),
     reviewsRef.where('memberId', '==', oldKeys.memberId).get(),
     reviewsRef.where('memberId', '==', newKeys.memberId).get(),
+    oldGachaRef.get(),
+    newGachaRef.get(),
   ]);
 
   const hadData =
@@ -724,7 +741,8 @@ async function transferEventMemberData(
     oldRedemptionsSnap.docs.length > 0 ||
     oldStampsSnap.docs.length > 0 ||
     oldFreeSnap.docs.length > 0 ||
-    oldReviewsSnap.docs.length > 0;
+    oldReviewsSnap.docs.length > 0 ||
+    oldGachaSnap.exists;
 
   const batch = new BatchWriter();
 
@@ -773,12 +791,17 @@ async function transferEventMemberData(
   const recordCouponRound = (data: Record<string, unknown>) => {
     if (freeCouponKind(data) === 'login') {
       loginCouponRounds.push(freeCouponRound(data));
-    } else {
+    } else if (freeCouponKind(data) === 'stamp') {
       stampCouponRounds.add(freeCouponRound(data));
     }
+    // ガチャ当選クーポンはスタンプの周・ログインのサイクルに数えない
+    // （下のガチャ統合で抽選記録と一緒に扱う）
   };
   newFreeSnap.docs.forEach((doc) => recordCouponRound(doc.data()));
   for (const oldFree of oldFreeSnap.docs) {
+    // ガチャ当選クーポンは発行元×周の突き合わせ対象ではない
+    // （抽選記録の統合結果に付随させる。下のガチャ統合で扱う）
+    if (freeCouponKind(oldFree.data()) === 'gacha') continue;
     const data = oldFree.data();
     const key = `${freeCouponKind(data)}:${freeCouponRound(data)}`;
     const existing = newFreeByKey.get(key);
@@ -803,6 +826,55 @@ async function transferEventMemberData(
       await batch.delete(existing.ref);
     } else {
       await batch.delete(oldFree.ref);
+    }
+  }
+
+  // ── ガチャ（抽選記録と当選クーポンを一緒に移す） ──
+  // 両端末で引いていた場合は、引いた日時が新しい方の記録を残す
+  // （初詣のガチャ引き継ぎと同じ規則）。当選クーポンは残る記録に
+  // 紐づくものだけを新 memberId へ付け替え、それ以外のガチャ
+  // クーポンは消す（1人1回のため、当選クーポンが2枚残らないように）。
+  // 当選数のカウンタ（gachaPrizeCounts）は人数の集計のため触らない。
+  {
+    const oldGachaData = oldGachaSnap.exists
+      ? (oldGachaSnap.data() ?? {})
+      : null;
+    const newGachaData = newGachaSnap.exists
+      ? (newGachaSnap.data() ?? {})
+      : null;
+    const survivingGacha =
+      oldGachaData &&
+      (!newGachaData ||
+        toMillisValue(oldGachaData.drawnAt) >
+          toMillisValue(newGachaData.drawnAt))
+        ? oldGachaData
+        : newGachaData;
+    if (oldGachaData && survivingGacha === oldGachaData) {
+      await batch.set(newGachaRef, {
+        ...oldGachaData,
+        memberId: newKeys.memberId,
+      });
+    }
+    if (oldGachaSnap.exists) {
+      await batch.delete(oldGachaRef);
+    }
+    const survivingCouponId =
+      typeof survivingGacha?.freeCouponId === 'string'
+        ? survivingGacha.freeCouponId
+        : null;
+    const gachaCoupons = [...oldFreeSnap.docs, ...newFreeSnap.docs].filter(
+      (doc) => freeCouponKind(doc.data()) === 'gacha',
+    );
+    for (const couponDoc of gachaCoupons) {
+      if (couponDoc.id === survivingCouponId) {
+        if (couponDoc.data().memberId !== newKeys.memberId) {
+          await batch.update(couponDoc.ref, {
+            memberId: newKeys.memberId,
+          });
+        }
+      } else {
+        await batch.delete(couponDoc.ref);
+      }
     }
   }
 

@@ -59,6 +59,8 @@ import {
   normalizeCouponSettings,
   normalizeAppIconUrl,
   normalizeBandDisplayName,
+  normalizeGachaEnabled,
+  normalizeGachaPrizes,
   normalizeLoginBonusEnabled,
   normalizePushPrice,
   normalizeShopMonthlyPrice,
@@ -70,6 +72,8 @@ import {
   parseAdsSlots,
   parseCouponIssuePrice,
   parseCouponSettings,
+  parseGachaEnabled,
+  parseGachaPrizes,
   parseLoginBonusDays,
   parseLoginBonusEnabled,
   parsePushPrice,
@@ -160,6 +164,9 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     // ログインボーナス・広告の設定も同様に既定値（オフ・既定日数/枠数・未設定）に倒す
     loginBonusEnabled: parseLoginBonusEnabled(data.loginBonusEnabled),
     loginBonusDays: parseLoginBonusDays(data.loginBonusDays),
+    // ガチャの設定も同様に既定値（オフ・等位なし）に倒す
+    gachaEnabled: parseGachaEnabled(data.gachaEnabled),
+    gachaPrizes: parseGachaPrizes(data.gachaPrizes),
     adsEnabled: parseAdsEnabled(data.adsEnabled),
     adsSlots: parseAdsSlots(data.adsSlots),
     adsPrice: parseAdsPrice(data.adsPrice),
@@ -297,6 +304,9 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     // ログインボーナス・広告も作成時点では無効（設定画面で後から有効化する）
     loginBonusEnabled: input.loginBonusEnabled ?? false,
     loginBonusDays: input.loginBonusDays ?? DEFAULT_LOGIN_BONUS_DAYS,
+    // ガチャも作成時点では無効・等位なし（設定画面で後から有効化する）
+    gachaEnabled: normalizeGachaEnabled(input.gachaEnabled),
+    gachaPrizes: normalizeGachaPrizes(input.gachaPrizes),
     adsEnabled: false,
     adsSlots: DEFAULT_AD_SLOTS,
     adsPrice: null,
@@ -498,6 +508,8 @@ export type UpdateEventInput = Partial<
     | 'topPlacementPrice'
     | 'loginBonusEnabled'
     | 'loginBonusDays'
+    | 'gachaEnabled'
+    | 'gachaPrizes'
     | 'adsEnabled'
     | 'adsSlots'
     | 'adsPrice'
@@ -677,6 +689,15 @@ export async function updateEvent(
     patch.loginBonusEnabled !== undefined
       ? normalizeLoginBonusEnabled(patch.loginBonusEnabled)
       : undefined;
+  // ガチャの設定も検証・正規化してから保存する
+  const gachaEnabled =
+    patch.gachaEnabled !== undefined
+      ? normalizeGachaEnabled(patch.gachaEnabled)
+      : undefined;
+  const gachaPrizes =
+    patch.gachaPrizes !== undefined
+      ? normalizeGachaPrizes(patch.gachaPrizes)
+      : undefined;
   if (patch.adsSlots !== undefined && !isValidAdsSlots(patch.adsSlots)) {
     throw new Error('広告の枠数は1〜50の整数で指定してください');
   }
@@ -759,6 +780,8 @@ export async function updateEvent(
       ...(topPlacementEnabled !== undefined ? { topPlacementEnabled } : {}),
       ...(topPlacementPrice !== undefined ? { topPlacementPrice } : {}),
       ...(loginBonusEnabled !== undefined ? { loginBonusEnabled } : {}),
+      ...(gachaEnabled !== undefined ? { gachaEnabled } : {}),
+      ...(gachaPrizes !== undefined ? { gachaPrizes } : {}),
       ...(adsEnabled !== undefined ? { adsEnabled } : {}),
       ...(adsSlots !== undefined ? { adsSlots } : {}),
       ...(adsPrice !== undefined ? { adsPrice } : {}),
