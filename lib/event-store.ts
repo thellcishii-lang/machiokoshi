@@ -57,11 +57,15 @@ import {
   normalizeAdsSlots,
   normalizeCouponIssuePrice,
   normalizeCouponSettings,
+  normalizeAppIconUrl,
+  normalizeBandDisplayName,
   normalizeLoginBonusEnabled,
   normalizePushPrice,
   normalizeShopMonthlyPrice,
   parseAdsApplicationEnabled,
   parseAdsEnabled,
+  parseAppIconUrl,
+  parseBandDisplayName,
   parseAdsPrice,
   parseAdsSlots,
   parseCouponIssuePrice,
@@ -133,6 +137,10 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     reviewCategories: parseReviewCategories(data.reviewCategories),
     // 主催者リンクは導入前のイベントには項目自体が無い
     links: parseEventLinks(data.links),
+    // ホーム画面アイコンとお客さんトップの表示名も導入前のイベントには
+    // 項目自体が無いため未設定（null）に倒す
+    appIconUrl: parseAppIconUrl(data.appIconUrl),
+    bandDisplayName: parseBandDisplayName(data.bandDisplayName),
     // 特設サイトの表示内容も導入前のイベントには項目自体が無いため既定値に倒す
     ...parseSiteSettings(data),
     // 法務ページの文面も導入前のイベントには項目自体が無いため未設定（null）に倒す
@@ -258,6 +266,9 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     rankingDisplay: input.rankingDisplay ?? DEFAULT_RANKING_DISPLAY,
     reviewCategories: normalizeReviewCategories(input.reviewCategories),
     links: normalizeEventLinks(input.links),
+    // ホーム画面アイコンと表示名も作成時点では未設定（設定画面で後から設定する）
+    appIconUrl: null,
+    bandDisplayName: null,
     // 特設サイトの表示内容は作成時点では未設定（編集画面で後から設定する）
     siteDescription: '',
     gourmetDefinition: '',
@@ -461,6 +472,8 @@ export type UpdateEventInput = Partial<
     | 'rankingDisplay'
     | 'reviewCategories'
     | 'links'
+    | 'appIconUrl'
+    | 'bandDisplayName'
     | 'siteDescription'
     | 'gourmetDefinition'
     | 'heroImageUrl'
@@ -581,6 +594,16 @@ export async function updateEvent(
   const siteIconUrl =
     patch.siteIconUrl !== undefined
       ? normalizeSiteIconUrl(patch.siteIconUrl)
+      : undefined;
+  // ホーム画面アイコンとお客さんトップの表示名も検証・正規化してから
+  // 保存する（null・空は未設定に戻す）
+  const appIconUrl =
+    patch.appIconUrl !== undefined
+      ? normalizeAppIconUrl(patch.appIconUrl)
+      : undefined;
+  const bandDisplayName =
+    patch.bandDisplayName !== undefined
+      ? normalizeBandDisplayName(patch.bandDisplayName)
       : undefined;
   const themeColor =
     patch.themeColor !== undefined
@@ -710,6 +733,8 @@ export async function updateEvent(
       ...(heroImageUrl !== undefined ? { heroImageUrl } : {}),
       ...(topVisual !== undefined ? { topVisual } : {}),
       ...(siteIconUrl !== undefined ? { siteIconUrl } : {}),
+      ...(appIconUrl !== undefined ? { appIconUrl } : {}),
+      ...(bandDisplayName !== undefined ? { bandDisplayName } : {}),
       ...(themeColor !== undefined ? { themeColor } : {}),
       ...(siteNotes !== undefined ? { siteNotes } : {}),
       ...(topBlocks !== undefined ? { topBlocks } : {}),
