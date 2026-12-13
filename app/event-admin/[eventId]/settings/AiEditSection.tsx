@@ -1,7 +1,7 @@
 'use client';
 
 // app/event-admin/[eventId]/settings/AiEditSection.tsx
-// プロジェクト設定ページ内の「AI編集連携」セクション。
+// AI設定画面（/ai-settings）内の「AI編集連携」セクション。
 // 管理人が AI編集キーを発行・失効し、接続ガイドの URL を確認し、
 // AI が行った編集の履歴を見るための画面部品。
 // キーの平文は発行直後だけ表示する（再表示はできない）。
