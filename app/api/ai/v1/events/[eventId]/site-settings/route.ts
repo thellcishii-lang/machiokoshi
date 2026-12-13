@@ -8,6 +8,9 @@
 // AI が送る設定は「一式の置き換え」。部分だけ変えたい場合は、
 // 先に GET で現在値を取得し、変える項目以外はそのまま含めて送ること
 // （接続ガイドにも明記）。
+// お客さんトップの表示名（bandDisplayName）もこのルートで読み書きする
+// （帯に出る名前。SEO と同じく、PUT で省略した場合は現在値を維持し、
+// null を送ると未設定＝プロジェクト名表示に戻る）。
 // あわせて SEO 設定（タイトル・説明文・キーワード）も読み書きできる。
 // SEO は表示設定とは別項目で、応答に seo（保存値。null = 自動生成）と
 // seoAuto（自動生成の文面）を付け足す。PUT は seo を含めた場合だけ
@@ -17,6 +20,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
+import { normalizeBandDisplayName } from '@/lib/event';
 import { updateEvent, type UpdateEventInput } from '@/lib/event-store';
 import {
   normalizeGourmetDefinition,
@@ -55,6 +59,8 @@ export async function GET(
   if ('error' in guard) return guard.error;
   return NextResponse.json({
     ...pickAiSiteSettings(guard.event),
+    // お客さんトップの表示名（null = 未設定で、帯にはプロジェクト名が出る）
+    bandDisplayName: guard.event.bandDisplayName,
     // SEO 設定の保存値（null の項目は自動生成の文面が使われる）と、
     // 自動生成の文面そのもの（未設定の項目に何が出るかの確認用）
     seo: buildSiteSeo(guard.event),
@@ -81,6 +87,9 @@ export async function PUT(
   }
 
   let next: SiteSettings;
+  // 表示名は省略で現在値を維持する（SEO と同じ扱い。表示名を知らない
+  // AI が一式置き換えで消してしまわないため）。
+  let bandDisplayName: string | null = guard.event.bandDisplayName;
   // SEO 設定は seo を含めた場合だけ更新する（項目ごとに独立保存。
   // 明示的な null・空文字は「自動生成に戻す」）。
   const seoPatch: UpdateEventInput = {};
@@ -96,6 +105,9 @@ export async function PUT(
       siteNotes: normalizeSiteNotes(body.siteNotes),
       topBlocks: normalizeSiteBlocks(body.topBlocks),
     };
+    if (body.bandDisplayName !== undefined) {
+      bandDisplayName = normalizeBandDisplayName(body.bandDisplayName);
+    }
     if (body.seo !== undefined) {
       if (
         typeof body.seo !== 'object' ||
@@ -137,12 +149,19 @@ export async function PUT(
 
   const before = pickAiSiteSettings(guard.event);
   const changes = summarizeSiteSettingsDiff(before, next);
+  if (guard.event.bandDisplayName !== bandDisplayName) {
+    changes.push(
+      bandDisplayName
+        ? `お客さんトップの表示名を「${bandDisplayName}」に変更しました`
+        : 'お客さんトップの表示名を未設定（プロジェクト名表示）に戻しました',
+    );
+  }
   if (seoAfter) {
     changes.push(...summarizeSiteSeoDiff(buildSiteSeo(guard.event), seoAfter));
   }
 
   try {
-    await updateEvent(eventId, { ...next, ...seoPatch });
+    await updateEvent(eventId, { ...next, ...seoPatch, bandDisplayName });
   } catch (error) {
     console.error('[ai/site-settings] 保存に失敗:', error);
     return NextResponse.json(
@@ -164,6 +183,7 @@ export async function PUT(
   });
   return NextResponse.json({
     ...next,
+    bandDisplayName,
     seo: seoAfter ?? buildSiteSeo(guard.event),
     summary,
   });

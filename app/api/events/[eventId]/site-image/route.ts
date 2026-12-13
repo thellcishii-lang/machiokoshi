@@ -2,7 +2,9 @@
 // 特設サイトの画像アップロード（管理人本人だけ）。
 // フォーム項目 kind で用途を受ける: 'hero'（ヒーロー画像、既定）/
 // 'icon'（ヘッダー用アイコン）/ 'scrub'（トップ画像の見せ方用）/
-// 'block'（説明ブロック・説明ページの画像）。
+// 'block'（説明ブロック・説明ページの画像）/
+// 'app-icon'（ホーム画面アイコン。URL はイベント更新 API で
+// appIconUrl に保存する）。
 // 保存先・検証は共通で、どの URL も
 // site-settings の PUT で保存する（アップロードしただけでは表示は
 // 変わらない。ヒーロー画像と同じ作法）。
@@ -50,7 +52,8 @@ export async function POST(
     kind !== 'hero' &&
     kind !== 'icon' &&
     kind !== 'scrub' &&
-    kind !== 'block'
+    kind !== 'block' &&
+    kind !== 'app-icon'
   ) {
     return NextResponse.json(
       { error: 'kind の形式が不正です' },
