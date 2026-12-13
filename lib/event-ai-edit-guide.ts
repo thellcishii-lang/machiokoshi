@@ -27,6 +27,9 @@ export function aiEditEndpoints(origin: string, eventId: string) {
     advertiserReject: `${base}/advertisers/{exhibitorId}/reject`,
     advertiserManualPayment: `${base}/advertisers/{exhibitorId}/manual-payment`,
     shopBillings: `${base}/shop-billings`,
+    chatThreads: `${base}/chat/threads`,
+    chatThread: `${base}/chat/threads/{threadId}`,
+    chatReply: `${base}/chat/threads/{threadId}/reply`,
   };
 }
 
@@ -42,7 +45,8 @@ export function buildAiEditGuide(origin: string): string {
 
 このガイドは、Push-taro 町おこしの管理人から編集を頼まれた AI のためのものです。
 管理人の代わりに、管理画面で行う編集（特設サイトの表示設定・追加事項・
-説明ページ・クーポン・プッシュの下書きと予約・広告主の管理）を API で行えます。
+説明ページ・クーポン・プッシュの下書きと予約・広告主の管理・
+問い合わせチャットの自動返信）を API で行えます。
 
 ## 接続方法
 
@@ -70,6 +74,9 @@ export function buildAiEditGuide(origin: string): string {
 | 広告の却下（確認必須） | POST ${ep.advertiserReject} |
 | 広告の手動入金確認（確認必須） | POST ${ep.advertiserManualPayment} |
 | 店舗課金の状態確認（読み取り専用） | GET ${ep.shopBillings} |
+| 問い合わせチャットの返信待ち一覧 | GET ${ep.chatThreads} |
+| 問い合わせチャットの発言一覧 | GET ${ep.chatThread} |
+| 問い合わせチャットへの返信 | POST ${ep.chatReply} |
 
 ## 編集のしかた（対象ごとの注意）
 
@@ -82,6 +89,7 @@ export function buildAiEditGuide(origin: string): string {
 - **広告主（advertisers）**: 協賛（広告専用アカウント）の管理です。GET で広告主の一覧（広告の状態・支払い状態・広告主ページ・pageStyle）と広告申込の一覧、プロジェクトの広告設定が取れます。POST は \`{ "name", "email", "address"? }\` で広告主を作成し、広告主ログイン用のパスワードがメールで送られます（課金オプションが有効な契約では address が必須です）。PUT は \`name\` / \`email\`（広告主情報）、\`advertiserPage: { "description", "imageUrl", "linkUrl" }\` と \`pageStyle\`（\`basic\` ベーシック / \`lp\` LP風）、\`ad: { "title", "text", "imageUrl", "linkUrl" }\`（広告の申請）を受け付けます。広告は申請中（pending）になり、承認されるまで掲載されません。広告主ページと広告ページは別物です（広告主ページ＝協賛の紹介、広告ページ＝広告そのもの）。**承認・却下・入金確認はお金と公開に触れる操作のため、管理人の確認が必須です**: まず内容を管理人に提示して確認を取り、ボディに \`confirmed: true\` を付けて送ってください。確認が無い場合は 409 と対象内容が返ります（その内容を管理人に提示してください）。手動入金は \`{ "amount", "paidDate"（YYYY-MM-DD）, "note"?, "confirmed": true }\` です。Stripe で支払い中の広告主には記録できません（二重計上防止）。支払いリンクの発行と Stripe の設定、広告料金・申込フォームの変更は管理画面の広告管理で行います（AI編集ではできません）。広告主の削除も管理画面だけです（広告・支払いの履歴がある広告主は削除できません）。
 - **店舗課金（shop-billings）**: 参加店ごとの課金状態の確認です（読み取り専用）。**契約で課金オプションが有効な場合だけ使えます**（無効な契約では 404 が返ります）。GET で、参加店ごとの課金状態・支払い記録（直近50件）・今月と先月の入金合計が返ります。支払い状態は Stripe からの通知で自動で記録されるため、AI が支払い結果を記録する操作はありません。支払いリンクの発行と解約は管理画面の課金管理で行います（AI編集ではできません）。**Stripe の準備は管理人が管理画面で行います（AIでは扱いません）。通常は課金管理の「Stripeを接続する」から、Stripe の画面で本人確認と入金口座の登録を済ませる形です（APIキーの貼り付けは要りません）。接続済みの契約では、発行した支払いページは接続アカウント上の決済になり、支払いは管理人の名前で入金されます。接続を使わない契約では、管理人自身の Stripe キー（APIキーと Webhook シークレット）の保存が代替経路になります。その登録・変更も管理画面でのみ行います。** GET の応答には Stripe Connect の接続状態（\`stripeConnect\`）も入ります（読み取り専用）。
 - **プッシュ（push）**: POST に \`scheduledAt\`（JST の \`YYYY-MM-DDTHH:MM\`、分単位で指定可・未来の時刻）を付けると予約配信になり、時刻になると自動で送信されます。付けない場合は「下書き」として保存され、送信されません。\`couponId\` を付けるとクーポンを添付できます。**即時送信はできません。** 宣伝ファイル（PDF・画像）の添付は管理画面でしかできません。
+- **問い合わせチャットの自動返信（chat）**: 管理人が「AI自動返信」をオンにしている場合だけ、返信待ちの問い合わせに自動で返信できます（オフだと返信は 403 になります）。手順は、返信待ち一覧（GET ${ep.chatThreads}）を定期的に取得し、付いてくる context（FAQ・追加事項・プロジェクト情報）とサイト表示設定・参加店情報の範囲で答えられるものにだけ、返信（POST ${ep.chatReply}）してください。**サイトの情報に無いことは推測で答えないでください。答えられないもの・判断が要るもの（返金、個別の事情、苦情など）は返信せずに残してください**（そのまま管理人が管理画面で対応します）。返信は送信者「AI」として記録され、お客さんの画面でも AI の返信と分かるよう表示されます。お金や日時の約束など、サイトに書かれていない約束はしないでください。チャットのオン・オフや表示設定は管理画面のチャット設定で管理人が行います（このAPIでは変更できません。サイト表示設定の GET では現在値だけ確認できます）。
 
 ## 必ず守る確認ルール
 

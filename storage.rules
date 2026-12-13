@@ -44,6 +44,13 @@ service firebase.storage {
     match /events/{eventId}/shop-photos/{exhibitorId}/{fileName} {
       allow read: if true;
     }
+    // チャットの画像メッセージ（events/{eventId}/chat-images/...）:
+    // アップロードは API 経由で Admin SDK が行うため、クライアント
+    // からの書き込みは許可しない。チャット画面で表示するため、
+    // 読み取りは公開する。
+    match /events/{eventId}/chat-images/{fileName} {
+      allow read: if true;
+    }
     // 特設サイトのヒーロー画像（events/{eventId}/site-images/...）:
     // 店舗写真と同じ扱い。アップロードは API 経由で Admin SDK が
     // 行うため、クライアントからの書き込みは許可しない。

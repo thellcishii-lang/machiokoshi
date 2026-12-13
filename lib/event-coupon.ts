@@ -102,6 +102,18 @@ export interface EventExhibitor {
    * false（未入金）として扱う。
    */
   couponPaid: boolean;
+  /**
+   * チャットのトーク一覧で自店の行に出す「ひとこと」
+   * （LINE のステータスメッセージ相当）。参加店本人が参加店画面で
+   * 書く。未設定（旧ドキュメント）は空文字。
+   */
+  chatComment: string;
+  /**
+   * チャットで自店の発言やトーク一覧の自店の行に相手へ出す
+   * アイコン画像 URL。参加店本人がチャット画面で設定する。
+   * 未設定（旧ドキュメント）は null で、表示側は既定の絵文字に倒す。
+   */
+  chatIconUrl: string | null;
 }
 
 function mapExhibitor(
@@ -129,6 +141,16 @@ function mapExhibitor(
         ? data.closedAt
         : null,
     couponPaid: data.couponPaid === true,
+    chatComment:
+      typeof data.chatComment === 'string'
+        ? data.chatComment.trim().slice(0, MAX_EXHIBITOR_CHAT_COMMENT_LENGTH)
+        : '',
+    chatIconUrl:
+      typeof data.chatIconUrl === 'string' &&
+      data.chatIconUrl.startsWith('https://') &&
+      data.chatIconUrl.length <= 2048
+        ? data.chatIconUrl
+        : null,
   };
 }
 
@@ -273,6 +295,69 @@ function couponsRef(eventId: string) {
 
 // ─── 出店者 ───
 
+/** 参加店のチャット「ひとこと」の最大文字数（トーク一覧の1行に収まる長さ）。 */
+export const MAX_EXHIBITOR_CHAT_COMMENT_LENGTH = 60;
+
+/**
+ * 参加店のチャット「ひとこと」の保存時検証（純粋関数）。
+ * 前後の空白と改行を除き、上限を超えたらエラー。未指定は空文字。
+ */
+export function normalizeExhibitorChatComment(input: unknown): string {
+  if (input === undefined || input === null) return '';
+  if (typeof input !== 'string') {
+    throw new Error('ひとことの形式が不正です');
+  }
+  const comment = input.trim().replace(/\s*\n\s*/g, ' ');
+  if (comment.length > MAX_EXHIBITOR_CHAT_COMMENT_LENGTH) {
+    throw new Error(
+      `ひとことは${MAX_EXHIBITOR_CHAT_COMMENT_LENGTH}文字以内で入力してください`,
+    );
+  }
+  return comment;
+}
+
+/** 参加店の「ひとこと」を保存する。 */
+export async function updateExhibitorChatComment(
+  eventId: string,
+  exhibitorId: string,
+  chatComment: string,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ chatComment });
+}
+
+/**
+ * 参加店のチャットアイコン画像 URL の入力を検証する（純粋関数）。
+ * 写真 URL と同じ規則（空は「アイコンなし」= null、値がある場合は
+ * https 必須）。長さ上限も画像 URL の作法に合わせる。
+ */
+export function normalizeExhibitorChatIconUrl(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') {
+    throw new Error('アイコン画像の形式が不正です');
+  }
+  const url = input.trim();
+  if (!url) return null;
+  if (!url.startsWith('https://') || url.length > 2048) {
+    throw new Error('アイコン画像の形式が不正です');
+  }
+  return url;
+}
+
+/** 参加店のチャットアイコン画像 URL を保存する（null で解除）。 */
+export async function updateExhibitorChatIconUrl(
+  eventId: string,
+  exhibitorId: string,
+  chatIconUrl: string | null,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ chatIconUrl });
+}
+
 /** 出店者の表示言語（個人の選択）を保存する。 */
 export async function updateExhibitorLanguage(
   eventId: string,
@@ -324,6 +409,8 @@ export async function createExhibitor(
     delistedAt: null,
     closedAt: null,
     couponPaid: false,
+    chatComment: '',
+    chatIconUrl: null,
   };
   // hasAccessCode / delistedAt / closedAt はドキュメントの実フィールドから
   // 導く表示用の値で、作成時に保存するのは実フィールド（email / address /

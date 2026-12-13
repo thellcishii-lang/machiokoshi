@@ -104,6 +104,9 @@ export async function PUT(
       themeColor: normalizeThemeColor(body.themeColor),
       siteNotes: normalizeSiteNotes(body.siteNotes),
       topBlocks: normalizeSiteBlocks(body.topBlocks),
+      // チャット設定は AI編集では変更できない（管理画面のチャット
+      // 設定だけ）。一式置き換えで消えないよう現在値をそのまま保つ。
+      chat: guard.event.chat,
     };
     if (body.bandDisplayName !== undefined) {
       bandDisplayName = normalizeBandDisplayName(body.bandDisplayName);

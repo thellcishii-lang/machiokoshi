@@ -7,6 +7,12 @@ import { getEventSmsAuthEnabled } from '@/lib/event-member-auth';
 import { listSitePages } from '@/lib/event-site-pages';
 import { buildSiteLegal } from '@/lib/event-site-legal';
 import { buildSiteSeo } from '@/lib/event-site-seo';
+import { appChatVisible, siteChatVisible } from '@/lib/event-site';
+import {
+  MAX_PUBLIC_OPEN_CHAT_MESSAGES,
+  SITE_OPEN_ROOM_ID,
+} from '@/lib/event-chat';
+import { listOpenChatMessages } from '@/lib/event-chat-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +32,19 @@ export async function GET(
   // 説明ページ（ルールページ等）は公開済みのものだけを、タグ表示の
   // 可否つきで返す。本文は /api/events/{eventId}/site/pages/{pageId} で返す。
   const sitePages = await listSitePages(eventId, { publishedOnly: true });
+  // オープンチャット枠（特設サイトのトップ表示用）。サイト全体
+  // ルーム（'site'）の発言だけを出す。参加店ルームの発言は混ぜない。
+  // 有効判定はアプリ側ルームの利用可否（マスター＋オープンチャット）
+  // に、特設サイトの表示トグル（displaySite）を重ねたもの:
+  // サイトに出さない設定なら発言そのものを公開データに載せない。
+  const chat = event.chat;
+  const openChatEnabled =
+    chat.enabled && chat.displaySite && chat.openEnabled;
+  const openChatMessages = openChatEnabled
+    ? await listOpenChatMessages(eventId, SITE_OPEN_ROOM_ID, {
+        limit: MAX_PUBLIC_OPEN_CHAT_MESSAGES,
+      })
+    : [];
   return NextResponse.json({
     event: {
       name: event.name,
@@ -106,6 +125,47 @@ export async function GET(
       // 生の値をそのまま出し、未設定（null）の項目は表示側（本家）が
       // 自動生成の文面に倒す（null = 自動生成を使う、が契約）
       siteSeo: buildSiteSeo(event),
+      // チャットの出し方（マスター・表示・機能オンオフ）。
+      // お客さんアプリは visible（アプリ表示）の間だけチャット
+      // タイルとフローティングボタンを出し、特設サイト（本家）は
+      // siteVisible の間だけチャットの入口を出す。会話の取得・投稿は
+      // /api/events/{eventId}/chat 配下で行う。
+      chat: {
+        visible: appChatVisible(chat),
+        siteVisible: siteChatVisible(chat),
+        enabled: chat.enabled,
+        displayApp: chat.displayApp,
+        displaySite: chat.displaySite,
+        inquiryEnabled: chat.inquiryEnabled,
+        openEnabled: chat.openEnabled,
+        shopMode: chat.shopMode,
+        shopOpenEnabled: chat.shopOpenEnabled,
+        organizerShopEnabled: chat.organizerShopEnabled,
+      },
+      // オープンチャット枠の表示データ（特設サイトのトップ表示用）。
+      // - enabled: サイト全体のオープンチャットをサイトに出せるか
+      //   （チャットのマスター＋特設サイト表示＋オープンチャット機能）。
+      // - messages: サイト全体ルームの発言（非表示を除く・新しい順・
+      //   最大50件）。name は投稿時の表示名（空なら本家側が
+      //   「お客さん」に倒す）。発言の画像はアプリ側では imageUrl
+      //   （単一）で持つため、公開契約の photoUrls（配列）には
+      //   その1枚を詰める。画像の無い発言は空配列。
+      //   memberId など身元に繋がる項目は出さない。
+      //   enabled が false のときは空配列で、発言は取得もしない。
+      openChat: {
+        enabled: openChatEnabled,
+        messages: openChatMessages.map((message) => ({
+          id: message.id,
+          name: message.name,
+          // 投稿者のチャットアイコン（公開表示用に本人が設定した画像）
+          posterIconUrl: message.posterIconUrl,
+          text: message.text,
+          // 投稿時に保存された言語別翻訳（本家側が閲覧者の言語で出すため）
+          translations: message.translations,
+          photoUrls: message.imageUrl ? [message.imageUrl] : [],
+          createdAt: message.createdAt,
+        })),
+      },
     },
   });
 }

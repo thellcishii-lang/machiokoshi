@@ -25,7 +25,7 @@ import {
   summarizeSiteSettingsDiff,
   verifyAiEditKey,
 } from './event-ai-edit';
-import type { SiteSettings } from './event-site';
+import { emptySiteChatSettings, type SiteSettings } from './event-site';
 
 // ---- フェイク Firestore（参照チェーンつき） ----
 
@@ -215,6 +215,7 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
     themeColor: null,
     siteNotes: [],
     topBlocks: [],
+    chat: emptySiteChatSettings(),
   };
 
   it('変更が無ければ空', () => {
@@ -274,7 +275,7 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
       siteDescription: '紹介文',
     });
     expect(picked).toEqual({ ...base, siteDescription: '紹介文' });
-    expect(Object.keys(picked)).toHaveLength(8);
+    expect(Object.keys(picked)).toHaveLength(9);
   });
 });
 
