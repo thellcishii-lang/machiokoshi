@@ -126,6 +126,7 @@ interface ShopCouponItem {
   id: string;
   title: string;
   description: string;
+  keywords?: string[];
   active: boolean;
   paymentPending: boolean;
   feeAmount: number | null;
@@ -136,6 +137,11 @@ interface ShopCouponItem {
 interface ShopCouponsState {
   fee: number;
   coupons: ShopCouponItem[];
+  couponSettings?: {
+    enabled: boolean;
+    mode: 'immediate' | 'approval' | 'paid';
+  };
+  couponPaid?: boolean;
 }
 
 interface ShopPushRequestItem {
@@ -275,6 +281,14 @@ export default function ExhibitorShopPage() {
   });
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponMessage, setCouponMessage] = useState('');
+  // 自店クーポンの編集（対象・入力値）と削除中の ID。
+  const [editingCoupon, setEditingCoupon] = useState<ShopCouponItem | null>(null);
+  const [couponEditForm, setCouponEditForm] = useState({
+    title: '',
+    description: '',
+    keywords: '',
+  });
+  const [deletingCouponId, setDeletingCouponId] = useState<string | null>(null);
   const [shopPushRequests, setShopPushRequests] =
     useState<ShopPushRequestsState | null>(null);
   const [pushForm, setPushForm] = useState({ title: '', body: '' });
@@ -571,6 +585,66 @@ export default function ExhibitorShopPage() {
         e instanceof Error ? e.message : redeemText(locale, 'chargePayFailed'),
       );
       setCouponBusy(false);
+    }
+  };
+
+  const handleStartEditCoupon = (coupon: ShopCouponItem) => {
+    setEditingCoupon(coupon);
+    setCouponEditForm({
+      title: coupon.title,
+      description: coupon.description,
+      keywords: (coupon.keywords ?? []).join(', '),
+    });
+    setCouponMessage('');
+  };
+
+  const handleSaveCoupon = async () => {
+    if (!editingCoupon) return;
+    setCouponBusy(true);
+    setCouponMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/shop-coupons/${editingCoupon.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: couponEditForm.title,
+          description: couponEditForm.description,
+          keywords: couponEditForm.keywords
+            .split(',')
+            .map((k) => k.trim())
+            .filter((k) => k.length > 0),
+        }),
+      });
+      setEditingCoupon(null);
+      await reloadShopCoupons();
+      setCouponMessage(redeemText(locale, 'couponUpdatedMessage'));
+    } catch (e) {
+      setCouponMessage(
+        e instanceof Error ? e.message : redeemText(locale, 'couponEditFailed'),
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  const handleDeleteCoupon = async (coupon: ShopCouponItem) => {
+    if (!window.confirm(redeemText(locale, 'couponDeleteConfirm'))) return;
+    setCouponBusy(true);
+    setDeletingCouponId(coupon.id);
+    setCouponMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/shop-coupons/${coupon.id}`, {
+        method: 'DELETE',
+      });
+      if (editingCoupon?.id === coupon.id) setEditingCoupon(null);
+      await reloadShopCoupons();
+      setCouponMessage(redeemText(locale, 'couponDeletedMessage'));
+    } catch (e) {
+      setCouponMessage(
+        e instanceof Error ? e.message : redeemText(locale, 'couponDeleteFailed'),
+      );
+    } finally {
+      setCouponBusy(false);
+      setDeletingCouponId(null);
     }
   };
 
@@ -2155,6 +2229,17 @@ export default function ExhibitorShopPage() {
                   {redeemText(locale, 'couponIssuePaidNote')}
                 </p>
               )}
+              {shopCoupons.couponSettings?.enabled === false ? (
+                <p style={{ fontSize: 13.5, fontWeight: 600, color: '#334155', marginTop: 12 }}>
+                  {redeemText(locale, 'couponPostingDisabledNotice')}
+                </p>
+              ) : shopCoupons.couponSettings?.mode === 'paid' &&
+                shopCoupons.couponPaid !== true ? (
+                <p style={{ fontSize: 13.5, fontWeight: 600, color: '#334155', marginTop: 12 }}>
+                  {redeemText(locale, 'couponPostingUnpaidNotice')}
+                </p>
+              ) : (
+                <>
               <label style={labelStyle}>
                 {redeemText(locale, 'couponTitleLabel')}
                 <input
@@ -2204,6 +2289,8 @@ export default function ExhibitorShopPage() {
               >
                 {redeemText(locale, 'couponIssueButton')}
               </button>
+                </>
+              )}
               {couponMessage && (
                 <p style={{ fontSize: 13.5, fontWeight: 600, color: '#334155', marginTop: 12 }}>
                   {couponMessage}
@@ -2242,7 +2329,10 @@ export default function ExhibitorShopPage() {
                                   ? '#b45309'
                                   : coupon.active
                                     ? '#16a34a'
-                                    : '#6b7280',
+                                    : shopCoupons.couponSettings?.mode === 'paid' &&
+                                        shopCoupons.couponPaid !== true
+                                      ? '#b45309'
+                                      : '#6b7280',
                           borderRadius: 6,
                           padding: '2px 8px',
                         }}
@@ -2255,7 +2345,10 @@ export default function ExhibitorShopPage() {
                               ? redeemText(locale, 'couponStatusUnpaid')
                               : coupon.active
                                 ? redeemText(locale, 'couponStatusActive')
-                                : redeemText(locale, 'couponStatusInactive')}
+                                : shopCoupons.couponSettings?.mode === 'paid' &&
+                                    shopCoupons.couponPaid !== true
+                                  ? redeemText(locale, 'couponStatusUnpaidEntitlement')
+                                  : redeemText(locale, 'couponStatusInactive')}
                       </span>
                       {coupon.paymentPending && (
                         <button
@@ -2276,6 +2369,124 @@ export default function ExhibitorShopPage() {
                         >
                           {redeemText(locale, 'chargePayButton')}
                         </button>
+                      )}
+                      <button
+                        onClick={() => handleStartEditCoupon(coupon)}
+                        disabled={couponBusy}
+                        style={{
+                          marginLeft: coupon.paymentPending ? 0 : 'auto',
+                          padding: '7px 14px',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          borderRadius: 10,
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          color: '#475569',
+                          cursor: 'pointer',
+                          opacity: couponBusy ? 0.6 : 1,
+                        }}
+                      >
+                        {redeemText(locale, 'couponEditButton')}
+                      </button>
+                      <button
+                        onClick={() => void handleDeleteCoupon(coupon)}
+                        disabled={couponBusy}
+                        style={{
+                          padding: '7px 14px',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          borderRadius: 10,
+                          border: '1px solid #fca5a5',
+                          backgroundColor: '#ffffff',
+                          color: '#b91c1c',
+                          cursor: 'pointer',
+                          opacity: couponBusy ? 0.6 : 1,
+                        }}
+                      >
+                        {redeemText(locale, 'couponDeleteButton')}
+                      </button>
+                      {editingCoupon?.id === coupon.id && (
+                        <div style={{ flexBasis: '100%', marginTop: 4 }}>
+                          <label style={labelStyle}>
+                            {redeemText(locale, 'couponTitleLabel')}
+                            <input
+                              style={inputStyle}
+                              type="text"
+                              value={couponEditForm.title}
+                              onChange={(e) =>
+                                setCouponEditForm((current) => ({
+                                  ...current,
+                                  title: e.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                          <label style={labelStyle}>
+                            {redeemText(locale, 'couponDescriptionLabel')}
+                            <textarea
+                              style={{ ...inputStyle, minHeight: 64 }}
+                              value={couponEditForm.description}
+                              onChange={(e) =>
+                                setCouponEditForm((current) => ({
+                                  ...current,
+                                  description: e.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                          <label style={labelStyle}>
+                            {redeemText(locale, 'couponKeywordsLabel')}
+                            <input
+                              style={inputStyle}
+                              type="text"
+                              value={couponEditForm.keywords}
+                              onChange={(e) =>
+                                setCouponEditForm((current) => ({
+                                  ...current,
+                                  keywords: e.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                            <button
+                              onClick={() => void handleSaveCoupon()}
+                              disabled={couponBusy || !couponEditForm.title.trim()}
+                              style={{
+                                flex: 1,
+                                padding: '12px 16px',
+                                fontWeight: 700,
+                                fontSize: 14,
+                                backgroundColor: VIOLET,
+                                color: '#ffffff',
+                                border: 'none',
+                                borderRadius: 12,
+                                cursor: 'pointer',
+                                opacity:
+                                  couponBusy || !couponEditForm.title.trim() ? 0.6 : 1,
+                              }}
+                            >
+                              {redeemText(locale, 'couponSaveButton')}
+                            </button>
+                            <button
+                              onClick={() => setEditingCoupon(null)}
+                              disabled={couponBusy}
+                              style={{
+                                flex: 1,
+                                padding: '12px 16px',
+                                fontWeight: 700,
+                                fontSize: 14,
+                                backgroundColor: '#ffffff',
+                                color: '#475569',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: 12,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {redeemText(locale, 'couponCancelButton')}
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
                   ))}

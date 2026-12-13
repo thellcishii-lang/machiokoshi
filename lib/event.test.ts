@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_COUPON_SETTINGS,
   EventConfig,
   MAX_CONCURRENT_EVENTS,
   canCreateAnotherEvent,
@@ -22,6 +23,7 @@ import {
   normalizeAdsPrice,
   normalizeAdsSlots,
   normalizeCouponIssuePrice,
+  normalizeCouponSettings,
   normalizePushPrice,
   normalizeReviewCategories,
   normalizeShopMonthlyPrice,
@@ -30,6 +32,7 @@ import {
   parseAdsPrice,
   parseAdsSlots,
   parseCouponIssuePrice,
+  parseCouponSettings,
   parseLoginBonusDays,
   parsePushPrice,
   parseShopMonthlyPrice,
@@ -504,6 +507,88 @@ describe('店舗手数料（couponIssuePrice / pushPrice）', () => {
     expect(normalizePushPrice(3000)).toBe(3000);
     expect(() => normalizePushPrice(-1)).toThrow();
     expect(() => normalizePushPrice(100.5)).toThrow();
+  });
+});
+
+describe('クーポン投稿設定（couponSettings）', () => {
+  it('既定は有効・承認制（導入前の全件承認制を保つ）', () => {
+    expect(DEFAULT_COUPON_SETTINGS).toEqual({ enabled: true, mode: 'approval' });
+  });
+
+  it('parse は項目が無い旧プロジェクトを既定に倒す', () => {
+    expect(parseCouponSettings(undefined)).toEqual(DEFAULT_COUPON_SETTINGS);
+    expect(parseCouponSettings(null)).toEqual(DEFAULT_COUPON_SETTINGS);
+    expect(parseCouponSettings('paid')).toEqual(DEFAULT_COUPON_SETTINGS);
+    expect(parseCouponSettings({})).toEqual(DEFAULT_COUPON_SETTINGS);
+  });
+
+  it('parse は保存済みの値をそのまま読む', () => {
+    expect(parseCouponSettings({ enabled: false, mode: 'paid' })).toEqual({
+      enabled: false,
+      mode: 'paid',
+    });
+    expect(parseCouponSettings({ enabled: true, mode: 'immediate' })).toEqual({
+      enabled: true,
+      mode: 'immediate',
+    });
+  });
+
+  it('parse は enabled が明示的な false のときだけオフとして読む', () => {
+    expect(parseCouponSettings({ enabled: 'no', mode: 'approval' })).toEqual({
+      enabled: true,
+      mode: 'approval',
+    });
+  });
+
+  it('parse は不正な mode を既定（承認制）に倒す', () => {
+    expect(parseCouponSettings({ enabled: false, mode: 'secret' })).toEqual({
+      enabled: false,
+      mode: 'approval',
+    });
+  });
+
+  it('normalize は未指定を既定値として通す', () => {
+    expect(normalizeCouponSettings(undefined)).toEqual(DEFAULT_COUPON_SETTINGS);
+    expect(normalizeCouponSettings(null)).toEqual(DEFAULT_COUPON_SETTINGS);
+    expect(normalizeCouponSettings({})).toEqual(DEFAULT_COUPON_SETTINGS);
+  });
+
+  it('normalize は3方式すべてを受け付ける', () => {
+    expect(normalizeCouponSettings({ enabled: true, mode: 'immediate' })).toEqual({
+      enabled: true,
+      mode: 'immediate',
+    });
+    expect(normalizeCouponSettings({ enabled: false, mode: 'approval' })).toEqual({
+      enabled: false,
+      mode: 'approval',
+    });
+    expect(normalizeCouponSettings({ enabled: true, mode: 'paid' })).toEqual({
+      enabled: true,
+      mode: 'paid',
+    });
+  });
+
+  it('normalize は片方だけの指定を既定で補う', () => {
+    expect(normalizeCouponSettings({ mode: 'paid' })).toEqual({
+      enabled: true,
+      mode: 'paid',
+    });
+    expect(normalizeCouponSettings({ enabled: false })).toEqual({
+      enabled: false,
+      mode: 'approval',
+    });
+  });
+
+  it('normalize は不正な形式を弾く', () => {
+    expect(() => normalizeCouponSettings('paid')).toThrow(
+      'クーポン設定の形式が不正です',
+    );
+    expect(() => normalizeCouponSettings({ enabled: 'yes' })).toThrow(
+      'クーポン設定の形式が不正です',
+    );
+    expect(() => normalizeCouponSettings({ mode: 'secret' })).toThrow(
+      'クーポンの投稿方式が不正です',
+    );
   });
 });
 

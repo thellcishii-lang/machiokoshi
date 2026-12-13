@@ -38,6 +38,34 @@ export interface EventLink {
   url: string;
 }
 
+/**
+ * 参加店がクーポンを投稿するときの方式（プロジェクトごとに管理人が選ぶ）。
+ * - 'immediate': そのまま公開（管理人の承認なしで公開される）
+ * - 'approval': 承認制（管理人が承認するまで公開されない）
+ * - 'paid': 課金（入金確認＋承認で公開）。クーポン可（入金確認済み）の
+ *   参加店だけが投稿でき、承認と入金確認の両方が済むまで公開されない
+ */
+export type CouponPostingMode = 'immediate' | 'approval' | 'paid';
+
+/**
+ * クーポンの仕組み全体の設定（プロジェクトドキュメントの couponSettings 項目）。
+ * - enabled: 参加店からの投稿のオンオフ。オフの間は参加店からクーポンを
+ *   出せない（公開済みのクーポンはそのまま。管理人・AI編集の作成も止めない）。
+ * - mode: 参加店からの投稿の方式（CouponPostingMode）。
+ * 導入前に作られたプロジェクトには項目自体が無いため、読み取り時は
+ * 既定（enabled: true / mode: 'approval' = 従来どおり全件承認制）に倒す。
+ */
+export interface CouponSettings {
+  enabled: boolean;
+  mode: CouponPostingMode;
+}
+
+/** クーポン設定の既定値（導入前のプロジェクトの従来動作＝全件承認制）。 */
+export const DEFAULT_COUPON_SETTINGS: CouponSettings = {
+  enabled: true,
+  mode: 'approval',
+};
+
 export interface EventConfig {
   id: string;
   /** プロジェクト名（例: 展示会名） */
@@ -269,6 +297,15 @@ export interface EventConfig {
    */
   couponIssuePrice: number | null;
   /**
+   * クーポンの仕組み全体の設定（参加店からの投稿のオンオフと投稿方式）。
+   * 管理人がクーポン管理画面で設定する。参加店発行の公開可否はこの設定と
+   * 参加店ごとのクーポン可（couponPaid）・発行手数料の支払い待ちで決まる
+   * （実体は lib/event-coupon.ts）。管理人・AI編集の作成はこの設定の
+   * 影響を受けない。導入前に作られたプロジェクトには項目自体が無いため、
+   * 読み取り時は既定（有効・承認制）に倒す。
+   */
+  couponSettings: CouponSettings;
+  /**
    * 参加店がプッシュ配信を申請するときの手数料（1回あたり・円）。
    * 管理人が特設サイト編集画面で設定する。未設定（null）は 0 円
    * （無料）として扱う。設定する場合は PUSH_PRICE_MIN〜PUSH_PRICE_MAX
@@ -389,6 +426,7 @@ export interface CreateEventInput {
   adsSlots?: number;
   adsPrice?: number | null;
   couponIssuePrice?: number | null;
+  couponSettings?: CouponSettings;
   pushPrice?: number | null;
   shopMonthlyPrice?: number | null;
   customDomainHostname?: string | null;
@@ -992,6 +1030,60 @@ export function normalizeCouponIssuePrice(input: unknown): number | null {
     );
   }
   return input as number;
+}
+
+const COUPON_POSTING_MODES: readonly CouponPostingMode[] = [
+  'immediate',
+  'approval',
+  'paid',
+];
+
+function isCouponPostingMode(value: unknown): value is CouponPostingMode {
+  return (
+    typeof value === 'string' &&
+    (COUPON_POSTING_MODES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * 保存済みのクーポン設定を防御的に読む（読み取り用。throw しない）。
+ * 項目が無い旧プロジェクトや不正な値は既定（有効・承認制）に倒す。
+ * enabled は明示的に false のときだけオフとして読む。
+ */
+export function parseCouponSettings(value: unknown): CouponSettings {
+  if (!value || typeof value !== 'object') return { ...DEFAULT_COUPON_SETTINGS };
+  const record = value as Record<string, unknown>;
+  return {
+    enabled: record.enabled !== false,
+    mode: isCouponPostingMode(record.mode)
+      ? record.mode
+      : DEFAULT_COUPON_SETTINGS.mode,
+  };
+}
+
+/**
+ * クーポン設定の入力を検証して正規化する（書き込み用。不正なら throw）。
+ * 未指定・null は既定値。enabled は真偽値必須、mode は3方式のいずれか。
+ * 片方だけの指定はもう片方を既定で補う。
+ */
+export function normalizeCouponSettings(input: unknown): CouponSettings {
+  if (input === undefined || input === null) {
+    return { ...DEFAULT_COUPON_SETTINGS };
+  }
+  if (typeof input !== 'object') {
+    throw new Error('クーポン設定の形式が不正です');
+  }
+  const record = input as Record<string, unknown>;
+  const enabled =
+    record.enabled === undefined ? DEFAULT_COUPON_SETTINGS.enabled : record.enabled;
+  if (typeof enabled !== 'boolean') {
+    throw new Error('クーポン設定の形式が不正です');
+  }
+  const mode = record.mode === undefined ? DEFAULT_COUPON_SETTINGS.mode : record.mode;
+  if (!isCouponPostingMode(mode)) {
+    throw new Error('クーポンの投稿方式が不正です');
+  }
+  return { enabled, mode };
 }
 
 /** プッシュ配信手数料（1回あたり）の下限・上限（円）。0 は無料。 */

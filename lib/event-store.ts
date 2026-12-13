@@ -55,6 +55,7 @@ import {
   normalizeAdsPrice,
   normalizeAdsSlots,
   normalizeCouponIssuePrice,
+  normalizeCouponSettings,
   normalizeLoginBonusEnabled,
   normalizePushPrice,
   normalizeShopMonthlyPrice,
@@ -62,6 +63,7 @@ import {
   parseAdsPrice,
   parseAdsSlots,
   parseCouponIssuePrice,
+  parseCouponSettings,
   parseLoginBonusDays,
   parseLoginBonusEnabled,
   parsePushPrice,
@@ -151,6 +153,8 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     adsPrice: parseAdsPrice(data.adsPrice),
     // 店舗のクーポン発行・プッシュ申請の手数料も同様に未設定（無料）に倒す
     couponIssuePrice: parseCouponIssuePrice(data.couponIssuePrice),
+    // クーポン設定も同様に既定（有効・承認制）に倒す
+    couponSettings: parseCouponSettings(data.couponSettings),
     pushPrice: parsePushPrice(data.pushPrice),
     // 自己登録の月額料金も同様に未設定（受け付けない）に倒す
     shopMonthlyPrice: parseShopMonthlyPrice(data.shopMonthlyPrice),
@@ -278,6 +282,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     adsPrice: null,
     // 店舗のクーポン発行・プッシュ申請の手数料は未設定（無料）で始める
     couponIssuePrice: input.couponIssuePrice ?? null,
+    // クーポン設定は既定（有効・承認制）で始める
+    couponSettings: normalizeCouponSettings(input.couponSettings),
     pushPrice: input.pushPrice ?? null,
     // 自己登録の月額料金は未設定（受け付けない）で始める
     shopMonthlyPrice: input.shopMonthlyPrice ?? null,
@@ -472,6 +478,7 @@ export type UpdateEventInput = Partial<
     | 'adsSlots'
     | 'adsPrice'
     | 'couponIssuePrice'
+    | 'couponSettings'
     | 'pushPrice'
     | 'shopMonthlyPrice'
     | 'customDomainHostname'
@@ -648,6 +655,11 @@ export async function updateEvent(
     patch.couponIssuePrice !== undefined
       ? normalizeCouponIssuePrice(patch.couponIssuePrice)
       : undefined;
+  // クーポン設定も検証・正規化してから保存する
+  const couponSettings =
+    patch.couponSettings !== undefined
+      ? normalizeCouponSettings(patch.couponSettings)
+      : undefined;
   const pushPrice =
     patch.pushPrice !== undefined
       ? normalizePushPrice(patch.pushPrice)
@@ -704,6 +716,7 @@ export async function updateEvent(
       ...(adsSlots !== undefined ? { adsSlots } : {}),
       ...(adsPrice !== undefined ? { adsPrice } : {}),
       ...(couponIssuePrice !== undefined ? { couponIssuePrice } : {}),
+      ...(couponSettings !== undefined ? { couponSettings } : {}),
       ...(pushPrice !== undefined ? { pushPrice } : {}),
       ...(shopMonthlyPrice !== undefined ? { shopMonthlyPrice } : {}),
       ...(customDomainHostname !== undefined ? { customDomainHostname } : {}),
