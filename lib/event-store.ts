@@ -84,6 +84,8 @@ import {
   normalizeSiteNotes,
   normalizeThemeColor,
   normalizeTopVisual,
+  emptySiteChatSettings,
+  normalizeSiteChatSettings,
   parseSiteSettings,
 } from './event-site';
 import {
@@ -278,6 +280,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     themeColor: null,
     siteNotes: [],
     topBlocks: [],
+    // チャットも作成時点では全オフ（特設サイト編集のチャット設定で有効化する）
+    chat: emptySiteChatSettings(),
     // 法務ページも作成時点では未設定（特設サイト編集画面で設定する）
     siteLegalTermsText: null,
     siteLegalPrivacyText: null,
@@ -482,6 +486,7 @@ export type UpdateEventInput = Partial<
     | 'themeColor'
     | 'siteNotes'
     | 'topBlocks'
+    | 'chat'
     | 'siteLegalTermsText'
     | 'siteLegalPrivacyText'
     | 'siteLegalFaqItems'
@@ -613,6 +618,11 @@ export async function updateEvent(
     patch.siteNotes !== undefined
       ? normalizeSiteNotes(patch.siteNotes)
       : undefined;
+  // チャット設定も検証・正規化してから保存する
+  const chat =
+    patch.chat !== undefined
+      ? normalizeSiteChatSettings(patch.chat)
+      : undefined;
   const topBlocks =
     patch.topBlocks !== undefined
       ? normalizeSiteBlocks(patch.topBlocks)
@@ -738,6 +748,7 @@ export async function updateEvent(
       ...(themeColor !== undefined ? { themeColor } : {}),
       ...(siteNotes !== undefined ? { siteNotes } : {}),
       ...(topBlocks !== undefined ? { topBlocks } : {}),
+      ...(chat !== undefined ? { chat } : {}),
       ...(siteLegalTermsText !== undefined ? { siteLegalTermsText } : {}),
       ...(siteLegalPrivacyText !== undefined ? { siteLegalPrivacyText } : {}),
       ...(siteLegalFaqItems !== undefined ? { siteLegalFaqItems } : {}),
@@ -812,10 +823,16 @@ export async function deleteEventCompletely(eventId: string): Promise<void> {
       prefix: `organizers/${ownerUid}/events/${eventId}/`,
     });
   }
-  // 2. サブコレクションをすべてチャンク削除する。
+  // 2. サブコレクションをすべてチャンク削除する。チャットのスレッドは
+  //    配下に発言（messages）を持つため、再帰削除で配下ごと消す
+  //    （ドキュメントだけ消すと発言が孤児として残る）。
   const collections = await ref.listCollections();
   for (const collection of collections) {
-    await drainCollectionCompletely(collection);
+    if (collection.id === 'chatThreads') {
+      await db.recursiveDelete(collection);
+    } else {
+      await drainCollectionCompletely(collection);
+    }
   }
   // 3. イベント本体。
   await ref.delete();

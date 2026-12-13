@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventConfig } from './event';
+import { emptySiteChatSettings } from './event-site';
 import {
   isUsageTargetEvent,
   readTempCapFields,
@@ -35,6 +36,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
     themeColor: null,
     siteNotes: [],
     topBlocks: [],
+    chat: emptySiteChatSettings(),
     siteLegalTermsText: null,
     siteLegalPrivacyText: null,
     siteLegalFaqItems: null,

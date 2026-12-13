@@ -85,3 +85,41 @@ export async function memberIdFromRequest(
     };
   }
 }
+
+/**
+ * 端末認証の本人キー（device memberId）をリクエストから引く。
+ * プロジェクトをまたぐ本人キー（お客さん同士のチャット・友達・
+ * ポータル）用で、契約の認証方式（SMS）には依存しない。
+ * ポータルの本人確認（lib/portal.ts の resolvePortalMember）と同じ
+ * 導出で、SMS 認証のトークンからはプロジェクト側の本人キー
+ * （電話番号ハッシュ）とは別の値になるため、SMS プロジェクトでは
+ * 参加登録の照合で弾かれ、友達・お客さん同士チャットは使えない
+ * （ポータルと同じ扱い）。
+ */
+export async function deviceMemberIdFromRequest(
+  request: Request,
+): Promise<{ memberId: string } | { error: NextResponse }> {
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return {
+      error: NextResponse.json({ error: '認証が必要です' }, { status: 401 }),
+    };
+  }
+  try {
+    const decoded = await authAdmin.verifyIdToken(authHeader.slice(7));
+    const memberId = resolveMemberIdFromClaims(decoded, false);
+    if (!memberId) {
+      return {
+        error: NextResponse.json({ error: '認証が必要です' }, { status: 401 }),
+      };
+    }
+    return { memberId };
+  } catch {
+    return {
+      error: NextResponse.json(
+        { error: '認証の有効期限が切れています' },
+        { status: 401 },
+      ),
+    };
+  }
+}

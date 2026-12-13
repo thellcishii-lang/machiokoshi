@@ -8,7 +8,12 @@
 //   15分間隔のスケジューラがプロジェクト単独で拾って実行する前提の判定関数を用意する。
 
 import type { Locale } from './i18n';
-import type { SiteBlock, SiteNote, SiteTopVisual } from './event-site';
+import type {
+  SiteBlock,
+  SiteChatSettings,
+  SiteNote,
+  SiteTopVisual,
+} from './event-site';
 import type { SiteLegalFaqItem, SiteLegalTokusho } from './event-site-legal';
 
 /** 日次リセットの方式。プロジェクトごとに選択する。 */
@@ -217,6 +222,13 @@ export interface EventConfig {
    * 空配列に倒す（検証・正規化は lib/event-site.ts）。
    */
   topBlocks: SiteBlock[];
+  /**
+   * チャット（問い合わせチャット／オープンチャット）の設定。
+   * 管理人が特設サイト編集のチャット設定で切り替える。導入前の
+   * プロジェクトには項目自体が無いため、読み取り時は全オフの
+   * 既定値に倒す（検証・正規化は lib/event-site.ts）。
+   */
+  chat: SiteChatSettings;
   /**
    * 特設サイトの法務ページ（利用規約）の文面。管理人が特設サイト編集
    * 画面の「法務ページ」で設定する。未設定は null で、その間は本家が
