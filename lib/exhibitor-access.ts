@@ -241,6 +241,8 @@ export type ExhibitorDeletionBlocker =
 | 'reviews'
 | 'stamps'
 | 'ad-placement'
+| 'ad-content'
+| 'ad-application'
 | 'push-requests';
 
 /** 削除できない理由として管理人に出す日本語ラベル。 */
@@ -254,6 +256,8 @@ coupons: 'クーポン',
 reviews: 'レビュー',
 stamps: 'スタンプ',
 'ad-placement': '広告の掲載記録',
+'ad-content': '広告の申請・掲載内容',
+'ad-application': '広告の申込記録',
 'push-requests': 'プッシュ依頼',
 };
 
@@ -272,6 +276,7 @@ stamps: 'stamps',
 shopBillings: 'shopBillings',
 billingPayments: 'billingPayments',
 adPlacements: 'adPlacements',
+applications: 'applications',
 pushRequests: 'pushRequests',
 } as const;
 
@@ -417,6 +422,8 @@ reviewsSnap,
 stampsSnap,
 adPlacementDoc,
 pushRequestsSnap,
+exhibitorDoc,
+applicationsSnap,
 ] = await Promise.all([
 eventRef
 .collection(EVENT_COUPONS_COLLECTION)
@@ -445,6 +452,12 @@ eventRef
 .where('exhibitorId', '==', exhibitorId)
 .limit(1)
 .get(),
+exhibitorsRef(eventId).doc(exhibitorId).get(),
+eventRef
+.collection(DELETE_GUARD_COLLECTIONS.applications)
+.where('plannedExhibitorId', '==', exhibitorId)
+.limit(1)
+.get(),
 ]);
 const blockers: ExhibitorDeletionBlocker[] = [];
 if (!couponsSnap.empty) blockers.push('coupons');
@@ -453,6 +466,13 @@ if (!billingPaymentsSnap.empty) blockers.push('billing-payments');
 if (!reviewsSnap.empty) blockers.push('reviews');
 if (!stampsSnap.empty) blockers.push('stamps');
 if (adPlacementDoc.exists) blockers.push('ad-placement');
+// 広告の申請版・掲載版そのものも履歴として守る（無料運用で契約記録が
+// 無い協賛・参加店でも、広告内容ごと消えないようにする）。
+const adData = exhibitorDoc.data()?.ad as
+| { live?: unknown; pending?: unknown }
+| undefined;
+if (adData && (adData.live || adData.pending)) blockers.push('ad-content');
+if (!applicationsSnap.empty) blockers.push('ad-application');
 if (!pushRequestsSnap.empty) blockers.push('push-requests');
 return blockers;
 },
@@ -507,35 +527,44 @@ loginUrl: string;
 reissued: boolean;
 /** 自己申込（申込ページから自分で登録）かどうか。未指定は管理人発行 */
 selfServed?: boolean;
+/** 協賛（広告主）かどうか。文面の呼び名とログイン先の案内を切り替える */
+advertiser?: boolean;
 }): string {
 const eventPart = input.eventName
 ? `プロジェクト「${escapeHtml(input.eventName)}」`
 : 'Push-taro 町おこし のプロジェクト';
+const roleLabel = input.advertiser ? '広告主' : '参加店';
 const lead = input.reissued
-? `<p>${eventPart}の消込ログイン用パスワードを再発行しました。今までのパスワードは使えなくなります。</p>`
+? `<p>${eventPart}の${roleLabel}ログイン用パスワードを再発行しました。今までのパスワードは使えなくなります。</p>`
 : input.selfServed
 ? `<p>${eventPart}へのお申し込み（ご登録）が完了しました。</p>`
-: `<p>Push-taro 町おこし の管理人により、${eventPart}の参加店として登録されました。</p>`;
+: `<p>Push-taro 町おこし の管理人により、${eventPart}の${roleLabel}として登録されました。</p>`;
+const usage = input.advertiser
+? `<p>広告の編集に使う、広告主ログインのパスワード（このプロジェクト専用）をお知らせします。</p>`
+: `<p>クーポンの消し込みに使う、参加店ログインのパスワード（このプロジェクト専用）をお知らせします。</p>`;
+const loginGuide = input.advertiser
+? `<p>広告主ログイン画面で、このメールアドレスと上記のパスワードを入力してログインしてください。パスワードはプロジェクトごとに異なります。</p>`
+: `<p>消込ページで、このメールアドレスと上記のパスワードを入力してログインしてください。パスワードはプロジェクトごとに異なります。</p>`;
 return `
 <p>${escapeHtml(input.exhibitorName)} 様</p>
 ${lead}
-<p>クーポンの消し込みに使う、参加店ログインのパスワード（このプロジェクト専用）をお知らせします。</p>
+${usage}
 <p>ログインIDは ご登録のメールアドレスです</p>
 <p>パスワード: <strong>${escapeHtml(input.code)}</strong></p>
 <p>ログインURL: ${escapeHtml(input.loginUrl)}</p>
-<p>消込ページで、このメールアドレスと上記のパスワードを入力してログインしてください。パスワードはプロジェクトごとに異なります。</p>
+${loginGuide}
 <p>※パスワードは他の人に教えないでください。</p>
 <p>※このメールに心当たりがない場合は、破棄していただいて構いません。</p>
 `;
 }
 
-/** ログイン先 URL。協賛（広告専用）は広告コンソール（店舗ページ）に着地させる。 */
+/** ログイン先 URL。協賛（広告専用）は広告主専用のログイン画面に着地させる。 */
 export function exhibitorLoginUrl(
 eventId: string,
 kind: ExhibitorKind = 'shop',
 ): string {
 return kind === 'advertiser'
-? `${resolveAppOrigin()}/e/${encodeURIComponent(eventId)}/shop`
+? `${resolveAppOrigin()}/e/${encodeURIComponent(eventId)}/advertiser-login`
 : exhibitorRedeemUrl(eventId);
 }
 
@@ -549,8 +578,11 @@ kind?: ExhibitorKind;
 /** 登録の入口。自己申込（'self'）では冒頭の文面が申込完了の案内になる */
 source?: 'admin' | 'self';
 }): { subject: string; html: string} {
+const advertiser = input.kind === 'advertiser';
 return {
-subject: '参加店ログイン用パスワードのお知らせ',
+subject: advertiser
+? '広告主ログイン用パスワードのお知らせ'
+: '参加店ログイン用パスワードのお知らせ',
 html: buildPasswordEmailHtml({
 exhibitorName: input.exhibitorName,
 eventName: input.eventName,
@@ -558,6 +590,7 @@ code: input.code,
 loginUrl: exhibitorLoginUrl(input.eventId, input.kind ?? 'shop'),
 reissued: false,
 selfServed: input.source === 'self',
+advertiser,
 }),
 };
 }
@@ -570,14 +603,18 @@ eventId: string;
 code: string;
 kind?: ExhibitorKind;
 }): { subject: string; html: string} {
+const advertiser = input.kind === 'advertiser';
 return {
-subject: '参加店ログイン用パスワード再発行のお知らせ',
+subject: advertiser
+? '広告主ログイン用パスワード再発行のお知らせ'
+: '参加店ログイン用パスワード再発行のお知らせ',
 html: buildPasswordEmailHtml({
 exhibitorName: input.exhibitorName,
 eventName: input.eventName,
 code: input.code,
 loginUrl: exhibitorLoginUrl(input.eventId, input.kind ?? 'shop'),
 reissued: true,
+advertiser,
 }),
 };
 }
@@ -890,7 +927,7 @@ const labels = blockers
 .map((blocker) => EXHIBITOR_DELETION_BLOCKER_LABELS[blocker])
 .join('・');
 throw new ExhibitorAccessError(
-`この参加店には${labels}の履歴があるため削除できません`,
+`この${exhibitor.kind === 'advertiser' ? '広告主' : '参加店'}には${labels}の履歴があるため削除できません`,
 409,
 );
 }
