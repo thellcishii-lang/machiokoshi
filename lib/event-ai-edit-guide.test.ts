@@ -24,6 +24,28 @@ describe('event-ai-edit-guide', () => {
     expect(guide).toContain('スタンプ達成の無料クーポンとは別');
   });
 
+  it('includes the expanded operations and their confirmation rules', () => {
+    expect(aiEditEndpoints('https://example.com/', 'event-1')).toMatchObject({
+      pushSend: 'https://example.com/api/ai/v1/events/event-1/push/send',
+      pushCampaign:
+        'https://example.com/api/ai/v1/events/event-1/push/{campaignId}',
+      exhibitors: 'https://example.com/api/ai/v1/events/event-1/exhibitors',
+      exhibitor:
+        'https://example.com/api/ai/v1/events/event-1/exhibitors/{exhibitorId}',
+      shopBillingIssue:
+        'https://example.com/api/ai/v1/events/event-1/shop-billings/{exhibitorId}',
+      shopBillingCancel:
+        'https://example.com/api/ai/v1/events/event-1/shop-billings/{exhibitorId}/cancel',
+    });
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain('プッシュの即時送信');
+    expect(guide).toContain('参加店（exhibitors）');
+    expect(guide).toContain('店舗課金の発行');
+    expect(guide).toContain('チャット設定（site-settings の `chat`）');
+    expect(guide).toContain('契約・オプションの申込・変更・解約・支払い');
+    expect(guide).not.toContain('即時送信はできません');
+  });
+
   it('guides the AI to escalate questions it cannot answer from site data', () => {
     const guide = buildAiEditGuide('https://example.com');
 
