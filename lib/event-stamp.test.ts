@@ -143,6 +143,7 @@ describe('協賛（広告専用）アカウントのガード', () => {
     source: 'admin',
     delistedAt: null,
     closedAt: null,
+    couponPaid: false,
   };
 
   it('協賛アカウントはスタンプを押せない（403）', async () => {

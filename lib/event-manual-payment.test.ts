@@ -1,10 +1,22 @@
 // lib/event-manual-payment.test.ts
-// 手動入金記録の純粋関数（入力検証・日付計算）のテスト。
-import { describe, expect, it } from 'vitest';
+// 手動入金記録の純粋関数（入力検証・日付計算）と、クーポン発行手数料の
+// 手動入金が Stripe 経由と同じ反映経路（applyChargeEffect）へ渡ることのテスト。
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Firestore } from 'firebase-admin/firestore';
+
+const mocks = vi.hoisted(() => ({
+  applyChargeEffect: vi.fn(),
+}));
+
+vi.mock('./event-charges', () => ({
+  applyChargeEffect: mocks.applyChargeEffect,
+}));
+
 import {
   manualPaidAtIso,
   nextManualPeriodEnd,
   parseManualPaymentInput,
+  recordManualBillingPayment,
 } from './event-manual-payment';
 
 describe('parseManualPaymentInput', () => {
@@ -113,5 +125,68 @@ describe('nextManualPeriodEnd', () => {
     expect(
       nextManualPeriodEnd('2026-10-01T00:00:00.000Z', '2026-11-28T03:00:00.000Z'),
     ).toBe('2026-12-28T03:00:00.000Z');
+  });
+});
+
+describe('recordManualBillingPayment（クーポン発行手数料の手動入金）', () => {
+  // 手動入金確認ボタン（クーポン管理画面）が使う経路:
+  // 対象クーポン付きの coupon-issue は applyChargeEffect へ渡り、
+  // 金額の突き合わせとクーポンの有効化まで進む。
+  function fakeDb(): Firestore {
+    const paymentsRef = {
+      doc: () => ({ id: 'generated-id', create: vi.fn() }),
+    };
+    return {
+      collection: () => ({
+        doc: () => ({ collection: () => paymentsRef }),
+      }),
+    } as unknown as Firestore;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.applyChargeEffect.mockResolvedValue({ applied: true, duplicate: false });
+  });
+
+  it('対象クーポン付きの手動入金は反映経路へ渡り、applied を返す', async () => {
+    const result = await recordManualBillingPayment(fakeDb(), 'event-1', 'shop-1', {
+      kind: 'coupon-issue',
+      amount: 500,
+      paidDate: '2026-12-13',
+      note: null,
+      targetId: 'coupon-1',
+    });
+    expect(mocks.applyChargeEffect).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        eventId: 'event-1',
+        kind: 'coupon-issue',
+        exhibitorId: 'shop-1',
+        targetId: 'coupon-1',
+        amount: 500,
+        source: 'manual',
+      }),
+    );
+    expect(result.applied).toBe(true);
+    expect(result.payment.kind).toBe('coupon-issue');
+    expect(result.payment.targetId).toBe('coupon-1');
+    expect(result.payment.source).toBe('manual');
+  });
+
+  it('金額不一致など反映できなければ applied: false と理由を返す', async () => {
+    mocks.applyChargeEffect.mockResolvedValue({
+      applied: false,
+      duplicate: false,
+      reason: 'amount-mismatch',
+    });
+    const result = await recordManualBillingPayment(fakeDb(), 'event-1', 'shop-1', {
+      kind: 'coupon-issue',
+      amount: 400,
+      paidDate: '2026-12-13',
+      note: null,
+      targetId: 'coupon-1',
+    });
+    expect(result.applied).toBe(false);
+    expect(result.reason).toBe('amount-mismatch');
   });
 });
