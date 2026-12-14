@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   requireAiEditKey: vi.fn(),
   updateEvent: vi.fn(),
   recordAiEditLog: vi.fn(),
+  findOrganizerByOwnerUid: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
@@ -19,6 +20,9 @@ vi.mock('@/lib/event-auth', () => ({
 }));
 vi.mock('@/lib/event-store', () => ({
   updateEvent: mocks.updateEvent,
+}));
+vi.mock('@/lib/organizers', () => ({
+  findOrganizerByOwnerUid: mocks.findOrganizerByOwnerUid,
 }));
 vi.mock('@/lib/event-ai-edit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/event-ai-edit')>()),
@@ -238,5 +242,78 @@ describe('PUT の SEO 設定（seo）', () => {
     const body = await response.json();
     expect(body.error).toContain('ページタイトルは60文字までです');
     expect(mocks.updateEvent).not.toHaveBeenCalled();
+  });
+
+  it('chat を含めれば部分マージでチャット設定を更新する', async () => {
+    const response = await PUT(
+      putRequest({
+        ...BASE_SETTINGS,
+        chat: { enabled: true, inquiryEnabled: true, aiAutoReply: true },
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const saved = mocks.updateEvent.mock.calls[0][1] as {
+      chat: Record<string, unknown>;
+    };
+    expect(saved.chat).toMatchObject({
+      enabled: true,
+      inquiryEnabled: true,
+      aiAutoReply: true,
+      // 送っていない項目は現在値（オフ）のまま
+      openEnabled: false,
+      shopMode: 'off',
+    });
+    const body = await response.json();
+    expect(body.summary).toContain('チャット設定を変更しました');
+  });
+
+  it('chat を含めなければ現在値を維持する', async () => {
+    const response = await PUT(putRequest({ ...BASE_SETTINGS }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const saved = mocks.updateEvent.mock.calls[0][1] as {
+      chat: Record<string, unknown>;
+    };
+    expect(saved.chat).toEqual(emptySiteChatSettings());
+  });
+
+  it('有料チャットは課金オプション契約が無ければ 400 で断る', async () => {
+    mocks.findOrganizerByOwnerUid.mockResolvedValue({
+      billingOptionEnabled: false,
+    });
+    const response = await PUT(
+      putRequest({
+        ...BASE_SETTINGS,
+        chat: { enabled: true, shopMode: 'paid', shopChatPrice: 1000 },
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.code).toBe('billing_option_required');
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+  });
+
+  it('有料チャットは課金オプション契約があれば保存できる', async () => {
+    mocks.findOrganizerByOwnerUid.mockResolvedValue({
+      billingOptionEnabled: true,
+    });
+    const response = await PUT(
+      putRequest({
+        ...BASE_SETTINGS,
+        chat: { enabled: true, shopMode: 'paid', shopChatPrice: 1000 },
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const saved = mocks.updateEvent.mock.calls[0][1] as {
+      chat: Record<string, unknown>;
+    };
+    expect(saved.chat).toMatchObject({
+      shopMode: 'paid',
+      shopChatPrice: 1000,
+    });
   });
 });

@@ -11,6 +11,10 @@
 // お客さんトップの表示名（bandDisplayName）もこのルートで読み書きする
 // （帯に出る名前。SEO と同じく、PUT で省略した場合は現在値を維持し、
 // null を送ると未設定＝プロジェクト名表示に戻る）。
+// チャット設定も読み書きできる（PUT に chat を含めた場合だけ、
+// 現在値への部分マージで更新。有料（shopMode='paid'）は課金
+// オプション契約が前提で、無い場合は code='billing_option_required'
+// で断る。契約そのものは管理画面だけ）。
 // あわせて SEO 設定（タイトル・説明文・キーワード）も読み書きできる。
 // SEO は表示設定とは別項目で、応答に seo（保存値。null = 自動生成）と
 // seoAuto（自動生成の文面）を付け足す。PUT は seo を含めた場合だけ
@@ -21,11 +25,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
 import { normalizeBandDisplayName } from '@/lib/event';
+import { findOrganizerByOwnerUid } from '@/lib/organizers';
 import { updateEvent, type UpdateEventInput } from '@/lib/event-store';
 import {
   normalizeGourmetDefinition,
   normalizeHeroImageUrl,
   normalizeSiteBlocks,
+  normalizeSiteChatSettings,
   normalizeSiteDescription,
   normalizeSiteIconUrl,
   normalizeSiteNotes,
@@ -104,9 +110,23 @@ export async function PUT(
       themeColor: normalizeThemeColor(body.themeColor),
       siteNotes: normalizeSiteNotes(body.siteNotes),
       topBlocks: normalizeSiteBlocks(body.topBlocks),
-      // チャット設定は AI編集では変更できない（管理画面のチャット
-      // 設定だけ）。一式置き換えで消えないよう現在値をそのまま保つ。
-      chat: guard.event.chat,
+      // チャット設定は chat を含めた場合だけ更新する（現在値への
+      // 部分マージ。chat を知らない AI が一式置き換えで消して
+      // しまわないための扱い）。検証は管理画面のチャット設定と
+      // 同じ normalizeSiteChatSettings を通す。
+      chat:
+        body.chat === undefined
+          ? guard.event.chat
+          : normalizeSiteChatSettings({
+              ...guard.event.chat,
+              ...(typeof body.chat === 'object' &&
+              body.chat !== null &&
+              !Array.isArray(body.chat)
+                ? (body.chat as Record<string, unknown>)
+                : (() => {
+                    throw new Error('チャット設定の形式が不正です');
+                  })()),
+            }),
     };
     if (body.bandDisplayName !== undefined) {
       bandDisplayName = normalizeBandDisplayName(body.bandDisplayName);
@@ -150,8 +170,27 @@ export async function PUT(
     );
   }
 
+  // 参加店チャットを有料にする場合は課金オプション契約が前提
+  // （管理画面のチャット設定と同じゲート）。
+  if (next.chat.shopMode === 'paid') {
+    const organizer = await findOrganizerByOwnerUid(guard.event.ownerUid);
+    if (!organizer?.billingOptionEnabled) {
+      return NextResponse.json(
+        {
+          error:
+            '参加店チャットを有料にするには、課金オプションの契約が必要です。契約は管理人が管理画面から行います。',
+          code: 'billing_option_required',
+        },
+        { status: 400 },
+      );
+    }
+  }
+
   const before = pickAiSiteSettings(guard.event);
   const changes = summarizeSiteSettingsDiff(before, next);
+  if (JSON.stringify(before.chat) !== JSON.stringify(next.chat)) {
+    changes.push('チャット設定を変更しました');
+  }
   if (guard.event.bandDisplayName !== bandDisplayName) {
     changes.push(
       bandDisplayName
