@@ -26,8 +26,28 @@ import {
   type Locale,
 } from './i18n';
 import { translateText } from './translate';
+import { eventVisitorUrl, resolveAppOrigin } from './app-origin';
 
 export const EVENT_CAMPAIGNS_COLLECTION = 'campaigns';
+
+/**
+ * プッシュ通知のタップ先 URL とアイコン URL（純粋関数）。
+ * 飛び先は登録用 QR と同じ来場者ページ URL（lib/app-origin の
+ * eventVisitorUrl）で、アイコンも同じ origin から取る。
+ * 以前は環境変数 NEXT_PUBLIC_APP_URL を読んでいたが apphosting.yaml に
+ * 無く、未設定時は http://localhost:3000 に落ちてタップしても開けなかった。
+ * QR と同じ土台にすることで、独自ドメイン化（NEXT_PUBLIC_APP_ORIGIN）
+ * でも QR とプッシュの飛び先がずれない。
+ */
+export function pushLinkUrls(eventId: string): {
+  targetUrl: string;
+  iconUrl: string;
+} {
+  return {
+    targetUrl: eventVisitorUrl(eventId),
+    iconUrl: `${resolveAppOrigin()}/icon-192x192.png`,
+  };
+}
 
 export type CampaignKind = 'instant' | 'scheduled';
 export type CampaignStatus =
@@ -462,9 +482,7 @@ export async function executeCampaign(
 
   try {
     const sentCount = await countSubscribers(eventId);
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-    const targetUrl = new URL(`/e/${eventId}`, baseUrl).toString();
-    const iconUrl = new URL('/icon-192x192.png', baseUrl).toString();
+    const { targetUrl, iconUrl } = pushLinkUrls(eventId);
 
     // 言語ごとに、その言語の文面をその言語のトピックへ送る。
     // 一部の言語だけ失敗しても、送れた言語があれば配信自体は成立とする。

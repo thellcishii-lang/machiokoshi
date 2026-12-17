@@ -9,8 +9,10 @@ import {
   jstDateTimeString,
   localizedCampaignTexts,
   parseCampaignAttachment,
+  pushLinkUrls,
   readCampaignAttachment,
 } from './event-push';
+import { APP_ORIGIN, eventVisitorUrl, resolveAppOrigin } from './app-origin';
 
 describe('isValidScheduleDateTime', () => {
   it('分単位の時刻を受け付ける（15分刻みでなくてもよい）', () => {
@@ -289,6 +291,46 @@ describe('localizedCampaignTexts', () => {
     for (const text of texts) {
       expect(text.title).toBe('お知らせ');
       expect(text.body).toBe('本文です');
+    }
+  });
+});
+
+describe('pushLinkUrls', () => {
+  const EVENT_ID = 'evt_abc123';
+
+  it('タップ先は登録用QRと同じ来場者ページURLになる', () => {
+    const { targetUrl, iconUrl } = pushLinkUrls(EVENT_ID);
+    expect(targetUrl).toBe(eventVisitorUrl(EVENT_ID));
+    expect(targetUrl).toBe(`${APP_ORIGIN}/e/${EVENT_ID}`);
+    expect(iconUrl).toBe(`${resolveAppOrigin()}/icon-192x192.png`);
+    expect(new URL(iconUrl).origin).toBe(new URL(targetUrl).origin);
+  });
+
+  it('NEXT_PUBLIC_APP_URL が無くても localhost にならない', () => {
+    const original = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    try {
+      const { targetUrl, iconUrl } = pushLinkUrls(EVENT_ID);
+      expect(targetUrl).not.toContain('localhost');
+      expect(iconUrl).not.toContain('localhost');
+      expect(targetUrl.startsWith('https://')).toBe(true);
+    } finally {
+      if (original === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+      else process.env.NEXT_PUBLIC_APP_URL = original;
+    }
+  });
+
+  it('NEXT_PUBLIC_APP_ORIGIN があればQRと一緒にそちらへ寄る', () => {
+    const original = process.env.NEXT_PUBLIC_APP_ORIGIN;
+    process.env.NEXT_PUBLIC_APP_ORIGIN = 'https://example.com/';
+    try {
+      const { targetUrl, iconUrl } = pushLinkUrls(EVENT_ID);
+      expect(targetUrl).toBe(eventVisitorUrl(EVENT_ID));
+      expect(targetUrl).toBe(`https://example.com/e/${EVENT_ID}`);
+      expect(iconUrl).toBe('https://example.com/icon-192x192.png');
+    } finally {
+      if (original === undefined) delete process.env.NEXT_PUBLIC_APP_ORIGIN;
+      else process.env.NEXT_PUBLIC_APP_ORIGIN = original;
     }
   });
 });
