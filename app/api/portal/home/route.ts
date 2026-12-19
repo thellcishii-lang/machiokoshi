@@ -17,6 +17,7 @@ import {
 import { listThreadsForMember } from '@/lib/event-chat-store';
 import { listMemberChatThreadsForMember } from '@/lib/member-chat-store';
 import { buildMemberChatThreadView } from '@/lib/member-chat-view';
+import { listBlockedOtherMemberIds } from '@/lib/member-friend-store';
 import { listPortalChatThreadsForMember } from '@/lib/portal-chat-archive';
 
 interface PortalChatThreadItem {
@@ -77,17 +78,25 @@ export async function POST(request: Request) {
         }));
       }),
     ).then((groups) => groups.flat()),
-    listMemberChatThreadsForMember(memberId)
-      .then((threads) =>
+    // ブロック関係の相手との会話はポータルの一覧にも出さない
+    // （スレッド自体もブロック時に両者から隠れるが、二重に塞ぐ）
+    Promise.all([
+      listMemberChatThreadsForMember(memberId),
+      listBlockedOtherMemberIds(memberId),
+    ])
+      .then(([threads, blockedOthers]) =>
         Promise.all(
           threads.map((thread) =>
             buildMemberChatThreadView(thread, memberId),
           ),
-        ),
+        ).then((views) => ({ views, blockedOthers })),
       )
-      .then((views) =>
+      .then(({ views, blockedOthers }) =>
         views
-          .filter((view) => view !== null)
+          .filter(
+            (view): view is NonNullable<typeof view> =>
+              view !== null && !blockedOthers.has(view.otherMemberId),
+          )
           .map((view) => {
             const eventId = view.sharedEventIds[0] ?? eventIds[0] ?? '';
             return {
