@@ -25,7 +25,7 @@
 //   （portalLinkSnapshots/{memberId}）と比べて変わった時だけ行う。
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './firebase-admin';
-import { EVENT_SUBCOLLECTIONS } from './event';
+import { EVENT_SUBCOLLECTIONS, jstDateString } from './event';
 import { resolveAppOrigin } from './app-origin';
 import { buildPortalTile, type PortalTile } from './portal';
 
@@ -138,6 +138,8 @@ export interface PortalTileSnapshot {
   url: string;
   unreadCount: number;
   couponCount: number;
+  /** 最後に送信できた日（JST の YYYY-MM-DD）。旧控えには無い */
+  syncedDate?: string;
 }
 
 /** 参加先から控えを取り出す（純粋関数） */
@@ -168,23 +170,33 @@ export function normalizeTileSnapshot(
     url: v.url,
     unreadCount: typeof v.unreadCount === 'number' ? v.unreadCount : 0,
     couponCount: typeof v.couponCount === 'number' ? v.couponCount : 0,
+    ...(typeof v.syncedDate === 'string' ? { syncedDate: v.syncedDate } : {}),
   };
 }
 
-/** 控え同士の一致判定（純粋関数）。前回と同じなら再送しない。 */
+/**
+ * 控え同士の一致判定（純粋関数）。前回と同じなら再送しない。
+ * 中身が同じでも、前回送信日が今日（JST）でなければ送り直す
+ * （todayJst を渡した場合）。ポータル側で会員の付け替え等が起きて
+ * タイルが移っていない場合でも、翌日には本人の画面を開いた時点で
+ * タイルが戻るようにするため。
+ */
 export function portalTileSnapshotsEqual(
   a: PortalTileSnapshot | null,
   b: PortalTileSnapshot | null,
+  todayJst?: string,
 ): boolean {
   if (a === null || b === null) return a === b;
-  return (
+  const sameContent =
     a.name === b.name &&
     a.iconUrl === b.iconUrl &&
     a.themeColor === b.themeColor &&
     a.url === b.url &&
     a.unreadCount === b.unreadCount &&
-    a.couponCount === b.couponCount
-  );
+    a.couponCount === b.couponCount;
+  if (!sameContent) return false;
+  if (todayJst && a.syncedDate !== todayJst) return false;
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,7 +325,7 @@ export async function deleteTileSnapshot(
 /**
  * プロジェクトのタイルを共通ポータルへ同期する。
  * - シークレット未設定の間は何もしない。
- * - バッジ数などが前回送信分と変わった時だけ再送する。
+ * - バッジ数などが前回送信分と変わった時と、日が変わった時に再送する。
  * - 参加していない（購読者レコードが無い）場合は、残っているタイルを消す。
  * 失敗しても呼び出し元の処理（登録・画面表示）は止めない。
  */
@@ -335,10 +347,15 @@ export async function syncUnifiedPortalTile(
     const destination = toUnifiedDestination(tile);
     const snapshot = snapshotFromDestination(destination);
     const previous = await readTileSnapshot(memberId, eventId);
-    if (portalTileSnapshotsEqual(previous, snapshot)) return;
+    // 中身が前回と同じでも、日が変わっていれば送り直す（1日1回）
+    const todayJst = jstDateString(new Date());
+    if (portalTileSnapshotsEqual(previous, snapshot, todayJst)) return;
     const sent = await upsertUnifiedPortalDestination(memberId, destination);
     if (sent) {
-      await writeTileSnapshot(memberId, eventId, snapshot);
+      await writeTileSnapshot(memberId, eventId, {
+        ...snapshot,
+        syncedDate: todayJst,
+      });
     }
   } catch (error) {
     console.warn('[portal-link] 共通ポータルへのタイル同期をスキップ:', error);

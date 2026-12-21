@@ -155,6 +155,56 @@ describe('控え（スナップショット）', () => {
     expect(portalTileSnapshotsEqual(null, base)).toBe(false);
     expect(portalTileSnapshotsEqual(null, null)).toBe(true);
   });
+
+  it('portalTileSnapshotsEqual は中身が同じでも送信日が今日でなければ false（送り直し）', () => {
+    const base = snapshotFromDestination(DESTINATION);
+    expect(
+      portalTileSnapshotsEqual(
+        { ...base, syncedDate: '2026-12-20' },
+        base,
+        '2026-12-21',
+      ),
+    ).toBe(false);
+    expect(
+      portalTileSnapshotsEqual(
+        { ...base, syncedDate: '2026-12-21' },
+        base,
+        '2026-12-21',
+      ),
+    ).toBe(true);
+    // 旧控え（syncedDate なし）は送り直しになる
+    expect(portalTileSnapshotsEqual(base, base, '2026-12-21')).toBe(false);
+    // todayJst を渡さなければ従来どおり中身だけで判定する
+    expect(portalTileSnapshotsEqual(base, base)).toBe(true);
+  });
+
+  it('normalizeTileSnapshot は syncedDate を保持する', () => {
+    expect(
+      normalizeTileSnapshot({
+        name: 'x',
+        url: '/e/x',
+        syncedDate: '2026-12-21',
+      }),
+    ).toEqual({
+      name: 'x',
+      iconUrl: '',
+      themeColor: null,
+      url: '/e/x',
+      unreadCount: 0,
+      couponCount: 0,
+      syncedDate: '2026-12-21',
+    });
+    expect(
+      normalizeTileSnapshot({ name: 'x', url: '/e/x', syncedDate: 123 }),
+    ).toEqual({
+      name: 'x',
+      iconUrl: '',
+      themeColor: null,
+      url: '/e/x',
+      unreadCount: 0,
+      couponCount: 0,
+    });
+  });
 });
 
 describe('postPortalLinkRequest', () => {
