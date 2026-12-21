@@ -25,6 +25,7 @@ import {
   localeTopic,
 } from './event';
 import { normalizeLocale, type Locale } from './i18n';
+import { subscriberTokens } from './event-register';
 import { updateEvent } from './event-store';
 import {
   buildAndPersistFinalReport,
@@ -56,10 +57,20 @@ export function resetTargets(
   kind: 'daily' | 'finalize',
 ): EventSubcollection[] {
   if (kind === 'finalize') return [...ALL_SUBCOLLECTIONS];
-  // 日次リセット
-  if (mode === 'full-daily') return [...ALL_SUBCOLLECTIONS];
-  // keep-phones: 電話番号と取得・消込記録は期間中保持し、購読だけ毎日リセット
-  return [EVENT_SUBCOLLECTIONS.subscribers];
+  // 日次リセットではプッシュ購読（subscribers）を消さない。購読を消すと
+  // FCMトピック所属も一緒に解除され、アプリを閉じている間に送られた
+  // プッシュが届かなくなる（開き直したときに付け直されるまでの間、
+  // 購読そのものが存在しないため）。購読の解除は、本人の通知オフ・
+  // Authenticator引き継ぎ（旧端末）・終了処理・無効トークンの整理でのみ行う。
+  if (mode === 'full-daily') {
+    return [
+      EVENT_SUBCOLLECTIONS.members,
+      EVENT_SUBCOLLECTIONS.claims,
+      EVENT_SUBCOLLECTIONS.redemptions,
+    ];
+  }
+  // keep-phones: 端末情報・取得・消込記録・購読のいずれも日次では消さない
+  return [];
 }
 
 /** Firestore のバッチ上限（500）に対する安全側のチャンクサイズ。push-job.ts と同じ値。 */
@@ -153,11 +164,12 @@ export function groupSubscriberTokensByLocale(
 ): Map<Locale, string[]> {
   const byLocale = new Map<Locale, string[]>();
   for (const data of docs) {
-    const token = data.fcmToken;
-    if (typeof token !== 'string' || token.length === 0) continue;
+    // 開く場所ごとの複数トークンをすべて対象にする（旧形式の単一分も含む）
+    const tokens = subscriberTokens(data);
+    if (tokens.length === 0) continue;
     const locale = normalizeLocale(data.lang);
     const list = byLocale.get(locale) ?? [];
-    list.push(token);
+    list.push(...tokens);
     byLocale.set(locale, list);
   }
   return byLocale;
