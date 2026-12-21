@@ -27,7 +27,11 @@ import { isLocale, normalizeLocale, SUPPORTED_LOCALES, type Locale } from './i18
 import { getEvent } from './event-store';
 import { memberIdForDevice } from './event-coupon';
 import { getMemberAlias } from './member-alias';
-import { isPortalEventMuted, recordPortalMembership } from './portal';
+import {
+  isPortalEventMuted,
+  recordPortalMembership,
+  setPortalEventMuted,
+} from './portal';
 import { syncUnifiedPortalTile } from './portal-link';
 import {
   SUBSCRIBER_CARRY_FIELD,
@@ -361,17 +365,28 @@ async function registerMember(
     console.warn('[EVENT] 共通ポータルへのタイル同期をスキップ:', error);
   }
 
+  // 明示的な有効化（バナーのタップ）は通知オフの解除でもある:
+  // ポータルのミュート記録も外す（失敗しても登録自体は成立させる）。
+  if (input.source === 'explicit') {
+    try {
+      await setPortalEventMuted(memberId, eventId, false);
+    } catch (error) {
+      console.warn('[EVENT] ポータルの通知オフ解除をスキップ:', error);
+    }
+  }
+
   // 配信は言語別 FCM トピック宛て。本人の全トークンの所属を現在の
   // 言語に揃え直す（失敗しても登録自体は成立させる）。
   // ポータルで通知オフにした先には付け直さない（オフ＝配信自体が止まる）。
+  // ミュート判定に失敗したときは付け直さない側（オフ側）に倒す。
   const portalMuted = await isPortalEventMuted(memberId, eventId).catch(
-    () => false,
+    () => true,
   );
   if (!portalMuted) {
     await syncLocaleTopicMembership(eventId, tokens, lang, dropped);
   }
 
-  return { ok: true, memberId, pushEnabled: true };
+  return { ok: true, memberId, pushEnabled: !portalMuted };
 }
 
 export type UpdateLanguageResult =
@@ -405,9 +420,10 @@ export async function updateSubscriberLanguage(
   await ref.update({ lang, updatedAt: FieldValue.serverTimestamp() });
 
   const tokens = subscriberTokens(data);
+  // ミュート判定に失敗したときは付け直さない側（オフ側）に倒す
   const portalMuted =
     tokens.length > 0
-      ? await isPortalEventMuted(memberId, eventId).catch(() => false)
+      ? await isPortalEventMuted(memberId, eventId).catch(() => true)
       : false;
   if (tokens.length > 0 && !portalMuted) {
     // 旧言語だけでなく、自分の言語以外の全トピックから外して揃え直す
@@ -474,6 +490,15 @@ export async function disableEventPush(
       },
       { merge: true },
     );
+  }
+
+  // オフ状態はポータルのミュート仕組みにも記録する（ポータル側の
+  // 通知オン・オフ表示と揃え、自動付け直しが尊重する）。記録に
+  // 失敗しても pushOptOut 側でオフは保たれるため、オフ自体は成立。
+  try {
+    await setPortalEventMuted(memberId, eventId, true);
+  } catch (error) {
+    console.warn('[EVENT] ポータルへの通知オフ記録をスキップ:', error);
   }
   return { ok: true };
 }
