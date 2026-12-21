@@ -65,6 +65,7 @@ import { authAdmin, db, messaging } from './firebase-admin';
 import { EVENT_SUBCOLLECTIONS, localeTopic } from './event';
 import { SUPPORTED_LOCALES } from './i18n';
 import { claimIdFor, memberIdForDevice } from './event-coupon';
+import { repointMemberAliases } from './member-alias';
 import {
   EVENT_FREE_COUPONS_COLLECTION,
   EVENT_STAMPS_COLLECTION,
@@ -1240,6 +1241,9 @@ export async function transferMemberData(
   }
 
   await transferPortalData(oldKeys.memberId, newKeys.memberId, eventIds);
+
+  // ポータル引き継ぎの別名も新しい memberId へ付け替える
+  await repointMemberAliases(oldKeys.memberId, newKeys.memberId);
 
   // 旧トークンのトピック解除は補助処理（失敗しても引き継ぎは成立させる）
   for (const { eventId, token } of oldTokens) {

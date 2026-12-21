@@ -2,8 +2,49 @@
 // 認証方式（契約の smsAuthEnabled）による本人キー導出の分岐と、
 // 端末会員の memberId がスタンプ・クーポン・レビューの各キーに
 // そのまま流れること（電話会員と同じ作法で扱えること）を検証する。
-import { describe, expect, it } from 'vitest';
-import { resolveMemberIdFromClaims } from './event-member-auth';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// memberIdFromRequest / deviceMemberIdFromRequest の別名解決用フェイク
+// （認証 + 別名ストア + イベント取得）
+const fake = vi.hoisted(() => {
+  const aliases = new Map<string, Record<string, any>>();
+  const db = {
+    collection: (name: string) => ({
+      doc: (id: string) => ({
+        get: async () => ({
+          exists: aliases.has(`${name}/${id}`),
+          data: () => aliases.get(`${name}/${id}`),
+        }),
+      }),
+    }),
+  };
+  const authAdmin = {
+    verifyIdToken: async (token: string) => {
+      if (token !== 'good-token') throw new Error('invalid');
+      return { uid: 'anon-uid-xyz' };
+    },
+  };
+  return { aliases, db, authAdmin };
+});
+
+vi.mock('@/lib/firebase-admin', () => ({
+  db: fake.db,
+  authAdmin: fake.authAdmin,
+  messaging: {},
+}));
+vi.mock('@/lib/event-store', () => ({
+  getEvent: async () => ({ id: 'event-1', ownerUid: 'owner-1' }),
+}));
+vi.mock('@/lib/organizers', () => ({
+  findOrganizerByOwnerUid: async () => ({ smsAuthEnabled: false }),
+}));
+
+import {
+  baseDeviceMemberIdFromRequest,
+  deviceMemberIdFromRequest,
+  memberIdFromRequest,
+  resolveMemberIdFromClaims,
+} from './event-member-auth';
 import { claimIdFor, memberIdForDevice, memberIdForPhone } from './event-coupon';
 import { stampIdFor } from './event-stamp';
 import { reviewIdFor } from './event-review';
@@ -43,6 +84,50 @@ describe('resolveMemberIdFromClaims（認証方式の分岐）', () => {
 
   it('端末会員と電話会員は別の本人になる', () => {
     expect(memberIdForDevice(DEVICE_UID)).not.toBe(memberIdForPhone(PHONE));
+  });
+});
+
+describe('memberIdFromRequest / deviceMemberIdFromRequest（別名解決）', () => {
+  const request = () =>
+    new Request('https://example.com/api/events/event-1/registration-status', {
+      headers: { Authorization: 'Bearer good-token' },
+    });
+
+  beforeEach(() => {
+    fake.aliases.clear();
+  });
+
+  it('別名が無ければ端末キーそのまま', async () => {
+    await expect(memberIdFromRequest(request(), 'event-1')).resolves.toEqual({
+      memberId: memberIdForDevice(DEVICE_UID),
+    });
+    await expect(deviceMemberIdFromRequest(request())).resolves.toEqual({
+      memberId: memberIdForDevice(DEVICE_UID),
+    });
+  });
+
+  it('別名が付いた端末は本人の memberId になる', async () => {
+    fake.aliases.set(`memberUidAliases/${memberIdForDevice(DEVICE_UID)}`, {
+      memberId: 'member-real',
+    });
+    await expect(memberIdFromRequest(request(), 'event-1')).resolves.toEqual({
+      memberId: 'member-real',
+    });
+    await expect(deviceMemberIdFromRequest(request())).resolves.toEqual({
+      memberId: 'member-real',
+    });
+    // 別名付け前の端末キーは base 側で引ける
+    await expect(baseDeviceMemberIdFromRequest(request())).resolves.toEqual({
+      memberId: memberIdForDevice(DEVICE_UID),
+    });
+  });
+
+  it('トークンが不正なら 401 エラー', async () => {
+    const bad = new Request('https://example.com/api', {
+      headers: { Authorization: 'Bearer bad-token' },
+    });
+    const result = await deviceMemberIdFromRequest(bad);
+    expect('error' in result).toBe(true);
   });
 });
 

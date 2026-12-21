@@ -15,6 +15,7 @@ import type { EventConfig } from './event';
 import { getEvent } from './event-store';
 import { findOrganizerByOwnerUid } from './organizers';
 import { memberIdForDevice, memberIdForPhone } from './event-coupon';
+import { getMemberAlias } from './member-alias';
 
 /** ID トークンのクレームのうち本人キー導出に使う部分。 */
 export interface MemberTokenClaims {
@@ -72,13 +73,24 @@ export async function memberIdFromRequest(
   }
   try {
     const decoded = await authAdmin.verifyIdToken(authHeader.slice(7));
-    const memberId = resolveMemberIdFromClaims(decoded, smsEnabled);
-    if (!memberId) {
+    const baseMemberId = resolveMemberIdFromClaims(decoded, smsEnabled);
+    if (!baseMemberId) {
       return {
         error: NextResponse.json({ error: requiredMessage }, { status: 401 }),
       };
     }
-    return { memberId };
+    // ポータル引き継ぎで別名が付いた端末キーは、本人の memberId として
+    // 扱う（lib/member-alias.ts）。SMS 方式の電話番号キーには付けない。
+    // 別名の確認に失敗したときは端末キーそのままで進める。
+    if (!smsEnabled) {
+      try {
+        const alias = await getMemberAlias(baseMemberId);
+        if (alias) return { memberId: alias };
+      } catch (error) {
+        console.warn('[member-alias] 別名の確認に失敗:', error);
+      }
+    }
+    return { memberId: baseMemberId };
   } catch {
     return {
       error: NextResponse.json({ error: expiredMessage }, { status: 401 }),
@@ -87,16 +99,10 @@ export async function memberIdFromRequest(
 }
 
 /**
- * 端末認証の本人キー（device memberId）をリクエストから引く。
- * プロジェクトをまたぐ本人キー（お客さん同士のチャット・友達・
- * ポータル）用で、契約の認証方式（SMS）には依存しない。
- * ポータルの本人確認（lib/portal.ts の resolvePortalMember）と同じ
- * 導出で、SMS 認証のトークンからはプロジェクト側の本人キー
- * （電話番号ハッシュ）とは別の値になるため、SMS プロジェクトでは
- * 参加登録の照合で弾かれ、友達・お客さん同士チャットは使えない
- * （ポータルと同じ扱い）。
+ * リクエストの ID トークンから、別名付け前の端末キー（uid ハッシュ）を
+ * 引く。ポータル引き継ぎで別名を付ける側だけが使う。
  */
-export async function deviceMemberIdFromRequest(
+export async function baseDeviceMemberIdFromRequest(
   request: Request,
 ): Promise<{ memberId: string } | { error: NextResponse }> {
   const authHeader = request.headers.get('Authorization');
@@ -122,4 +128,31 @@ export async function deviceMemberIdFromRequest(
       ),
     };
   }
+}
+
+/**
+ * 端末認証の本人キー（device memberId）をリクエストから引く。
+ * プロジェクトをまたぐ本人キー（お客さん同士のチャット・友達・
+ * ポータル）用で、契約の認証方式（SMS）には依存しない。
+ * ポータルの本人確認（lib/portal.ts の resolvePortalMember）と同じ
+ * 導出で、SMS 認証のトークンからはプロジェクト側の本人キー
+ * （電話番号ハッシュ）とは別の値になるため、SMS プロジェクトでは
+ * 参加登録の照合で弾かれ、友達・お客さん同士チャットは使えない
+ * （ポータルと同じ扱い）。
+ * ポータル引き継ぎで別名が付いた端末キーは、本人の memberId として
+ * 扱う（lib/member-alias.ts）。別名の確認に失敗したときは端末キー
+ * そのままで進める（画面を止めない）。
+ */
+export async function deviceMemberIdFromRequest(
+  request: Request,
+): Promise<{ memberId: string } | { error: NextResponse }> {
+  const base = await baseDeviceMemberIdFromRequest(request);
+  if ('error' in base) return base;
+  try {
+    const alias = await getMemberAlias(base.memberId);
+    if (alias) return { memberId: alias };
+  } catch (error) {
+    console.warn('[member-alias] 別名の確認に失敗:', error);
+  }
+  return base;
 }
