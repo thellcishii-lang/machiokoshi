@@ -142,6 +142,7 @@ interface PublicCoupon {
   id: string;
   title: string;
   description: string;
+  exhibitorId: string;
   exhibitorName: string;
   keywords: string[];
 }
@@ -3760,6 +3761,26 @@ export default function EventVisitorPage() {
                     {open ? '▾' : '›'}
                   </span>
                 </button>
+                {open && group.coupons[0]?.exhibitorId && (
+                  <div
+                    style={{
+                      padding: '10px 14px 0',
+                      borderTop: '1px solid #f1f5f9',
+                    }}
+                  >
+                    <a
+                      href={`/e/${eventId}/shop/${group.coupons[0].exhibitorId}`}
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: 700,
+                        color: VIOLET,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {uiText(locale, 'shopPageLink')} ›
+                    </a>
+                  </div>
+                )}
                 {open &&
                   group.coupons.map((coupon) => {
                     const claim = myClaims.find((c) => c.couponId === coupon.id);

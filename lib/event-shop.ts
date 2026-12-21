@@ -16,6 +16,8 @@ import {
   parseExhibitorKind,
 } from './event-coupon';
 import { isHttpsUrl, parseTopPlacementPrice } from './event';
+import { parseAdvertiserPageStyle } from './event-advertiser';
+import { parseLpPage, type ExhibitorLpPage } from './event-lp-page';
 import { geocodeAddress, type GeoPoint, type GeocodeFn } from './geocode';
 
 export const SHOP_PROFILE_PHOTO_MAX_COUNT = 3;
@@ -121,6 +123,10 @@ export interface PublicShop {
   /** 登録名（管理上の名前） */
   name: string;
   profile: ShopProfile;
+  /** LP風ページのスロット（未設定は null）。特設サイト・公開ページが描画に使う */
+  lpPage: ExhibitorLpPage | null;
+  /** ページの見せ方。'lp' = LP風 */
+  pageStyle: 'basic' | 'lp';
   /**
    * 特設サイトのトップ掲載（先頭5枠）の対象かどうか（算出済みの真偽値。
    * 本家はこの値だけを見ればよい）。
@@ -317,6 +323,7 @@ export function toPublicShop(
   exhibitor: { id: string; name: string },
   rawProfile: unknown,
   topFeatured?: unknown,
+  lp?: { lpPage?: unknown; pageStyle?: unknown },
 ): PublicShop {
   const profile = parseShopProfile(rawProfile);
   if (!profile.displayName) profile.displayName = exhibitor.name;
@@ -325,6 +332,8 @@ export function toPublicShop(
     exhibitorId: exhibitor.id,
     name: exhibitor.name,
     profile,
+    lpPage: parseLpPage(lp?.lpPage, 'shop'),
+    pageStyle: parseAdvertiserPageStyle(lp?.pageStyle),
     topFeatured: topFeatured === true,
   };
 }
@@ -779,6 +788,7 @@ export async function listPublicShops(
           topFeatured: doc.data().topFeatured,
           placementOptIn: doc.data().placementOptIn,
         }),
+        { lpPage: doc.data().lpPage, pageStyle: doc.data().pageStyle },
       ),
       billingSuspended: doc.data().billingSuspended,
     }))

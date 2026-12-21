@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requireAiEditKey: vi.fn(),
   getExhibitor: vi.fn(),
+  updateExhibitorLpPage: vi.fn(),
   updateExhibitorByOrganizer: vi.fn(),
   deleteExhibitorByOrganizer: vi.fn(),
   recordAiEditLog: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@/lib/event-auth', () => ({
 }));
 vi.mock('@/lib/event-coupon', () => ({
   getExhibitor: mocks.getExhibitor,
+  updateExhibitorLpPage: mocks.updateExhibitorLpPage,
 }));
 vi.mock('@/lib/exhibitor-access', () => ({
   ExhibitorAccessError: class ExhibitorAccessError extends Error {
@@ -65,6 +67,8 @@ const SHOP = {
   source: 'admin',
   delistedAt: null,
   closedAt: null,
+  lpPage: null,
+  pageStyle: 'basic',
 };
 
 beforeEach(() => {
@@ -76,6 +80,7 @@ beforeEach(() => {
   });
   mocks.getExhibitor.mockResolvedValue(SHOP);
   mocks.updateExhibitorByOrganizer.mockResolvedValue(undefined);
+  mocks.updateExhibitorLpPage.mockResolvedValue(undefined);
   mocks.deleteExhibitorByOrganizer.mockResolvedValue(undefined);
   mocks.recordAiEditLog.mockResolvedValue(undefined);
 });
@@ -92,6 +97,45 @@ describe('exhibitors/[exhibitorId]', () => {
     expect(response.status).toBe(200);
     expect(mocks.updateExhibitorByOrganizer).toHaveBeenCalledWith(
       expect.objectContaining({ name: '新八百屋' }),
+    );
+  });
+
+  it('LP必須スロットが不足したまま pageStyle=lp は 400 + lpMissing で断る', async () => {
+    const response = await PATCH(
+      request('PATCH', {
+        pageStyle: 'lp',
+        lpPage: { catchCopy: '新鮮な野菜を毎日' },
+      }),
+      params,
+    );
+    expect(response.status).toBe(400);
+    const data = await response.json();
+    expect(data.lpMissing).toEqual(
+      expect.arrayContaining(['メニュー・価格', '営業時間', 'お店の場所']),
+    );
+    expect(mocks.updateExhibitorLpPage).not.toHaveBeenCalled();
+  });
+
+  it('LP必須スロットがそろえば pageStyle=lp で保存できる（主写真は必須でない）', async () => {
+    const response = await PATCH(
+      request('PATCH', {
+        pageStyle: 'lp',
+        lpPage: {
+          catchCopy: '新鮮な野菜を毎日',
+          shop: {
+            menuItems: [{ name: '飯能カレー', price: 900, couponPrice: 800 }],
+            shopInfo: { hours: '9:00〜18:00', location: '飯能駅から徒歩5分' },
+          },
+        },
+      }),
+      params,
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorLpPage).toHaveBeenCalledWith(
+      EVENT_ID,
+      SHOP_ID,
+      expect.objectContaining({ catchCopy: '新鮮な野菜を毎日' }),
+      'lp',
     );
   });
 

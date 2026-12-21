@@ -68,6 +68,18 @@ describe('event-ai-edit-guide', () => {
     expect(guide).toContain('画像のアップロード（images）');
   });
 
+  it('LP風ページのスロット章があり、不足は質問して埋める規則が書かれている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain('LP風ページのスロット（lpPage）');
+    expect(guide).toContain('shop.menuItems[]');
+    expect(guide).toContain('advertiser.benefits[]');
+    expect(guide).toContain('lpMissing');
+    expect(guide).toContain('推測で作らず');
+    expect(guide).toContain('元価格・有効期間・条件');
+    expect(guide).toContain('空の任意スロットは自動で非表示');
+    expect(guide).toContain('お店の場所');
+  });
+
   it('guides the AI to escalate questions it cannot answer from site data', () => {
     const guide = buildAiEditGuide('https://example.com');
 

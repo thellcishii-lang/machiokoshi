@@ -161,6 +161,8 @@ const shop: EventExhibitor = {
   couponPaid: true,
   chatComment: '',
   chatIconUrl: null,
+  lpPage: null,
+  pageStyle: 'basic',
 };
 
 function docsUnder(collectionPath: string): Array<[string, DocData]> {
