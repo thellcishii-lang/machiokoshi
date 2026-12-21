@@ -101,6 +101,23 @@ describe('VisitorAuthenticatorLink', () => {
     await act(async () => root.unmount());
   });
 
+  it('共通ポータルへの入口は1か所だけ出て、説明を開ける', async () => {
+    const { container, root } = await renderLink('registered');
+    const portalLinks = [...container.querySelectorAll('a')].filter((a) =>
+      (a.textContent || '').includes('ポータルを開く'),
+    );
+    expect(portalLinks).toHaveLength(1);
+    expect(portalLinks[0]?.getAttribute('href')).toBe('/portal');
+    const aboutButton = [...container.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').includes('共通ポータルとは？'),
+    );
+    expect(aboutButton).toBeTruthy();
+    expect(container.textContent).not.toContain('共通ポータルは、参加したプロジェクトやお店が1か所にまとまる');
+    await click(aboutButton as Element);
+    expect(container.textContent).toContain('共通ポータルは、参加したプロジェクトやお店が1か所にまとまる');
+    await act(async () => root.unmount());
+  });
+
   it('未登録モードでトグルを押すと、機種変更（復旧）の分岐が先に出る', async () => {
     const { container, root } = await renderLink('unregistered');
     const toggle = container.querySelector('button[role="switch"]');

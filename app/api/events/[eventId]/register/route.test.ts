@@ -56,10 +56,15 @@ function callPost(token?: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getEvent.mockResolvedValue({ id: EVENT_ID, ownerUid: 'owner-1' });
-  mocks.registerEventVisitor.mockResolvedValue({ ok: true, memberId: 'phone-member' });
+  mocks.registerEventVisitor.mockResolvedValue({
+    ok: true,
+    memberId: 'phone-member',
+    pushEnabled: true,
+  });
   mocks.registerEventDeviceVisitor.mockResolvedValue({
     ok: true,
     memberId: 'device-member',
+    pushEnabled: true,
   });
 });
 
@@ -81,6 +86,7 @@ describe('POST /api/events/[eventId]/register', () => {
       phoneE164: PHONE,
       fcmToken: 'fcm-token-1',
       lang: 'ja',
+      source: 'explicit',
     });
     expect(mocks.registerEventDeviceVisitor).not.toHaveBeenCalled();
     expect((await response.json()).memberId).toBe('phone-member');
@@ -104,6 +110,7 @@ describe('POST /api/events/[eventId]/register', () => {
       deviceUid: DEVICE_UID,
       fcmToken: 'fcm-token-1',
       lang: 'ja',
+      source: 'explicit',
     });
     expect(mocks.registerEventVisitor).not.toHaveBeenCalled();
     expect((await response.json()).memberId).toBe('device-member');

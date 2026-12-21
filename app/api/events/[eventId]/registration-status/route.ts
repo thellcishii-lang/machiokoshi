@@ -23,6 +23,7 @@ import {
   buildUnifiedPortalSessionUrl,
   syncUnifiedPortalTile,
 } from '@/lib/portal-link';
+import { subscriberTokens } from '@/lib/event-register';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,15 @@ export async function GET(
     .doc(memberId)
     .get();
   const registered = subscriberSnap.exists;
+  // pushEnabled は、本人の実際の購読（トークン）の有無。「登録済み」
+  // （購読者レコードの有無）の意味は変えず、画面は現在の開き方ではなく
+  // こちらで「通知が有効か」を表示する。本人が通知をオフにした場合は
+  // レコードが残っても pushEnabled は false になる。
+  const subData = subscriberSnap.exists ? subscriberSnap.data() : undefined;
+  const pushEnabled =
+    registered &&
+    subData?.pushOptOut !== true &&
+    subscriberTokens(subData).length > 0;
 
   if (registered) {
     // プロジェクトトップ表示のタイミングで共通ポータルのバッジを最新化する
@@ -57,6 +67,7 @@ export async function GET(
 
   return NextResponse.json({
     registered,
+    pushEnabled,
     portalUrl: buildUnifiedPortalSessionUrl(memberId),
   });
 }

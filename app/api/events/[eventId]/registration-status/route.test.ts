@@ -66,7 +66,10 @@ beforeEach(() => {
   mocks.findOrganizerByOwnerUid.mockResolvedValue(null);
   mocks.verifyIdToken.mockResolvedValue({ uid: DEVICE_UID });
   mocks.subscriberDoc.mockReturnValue({ get: mocks.subscriberGet });
-  mocks.subscriberGet.mockResolvedValue({ exists: true });
+  mocks.subscriberGet.mockResolvedValue({
+    exists: true,
+    data: () => ({ fcmToken: 'token-1', fcmTokens: ['token-1'], lang: 'ja' }),
+  });
 });
 
 describe('GET /api/events/[eventId]/registration-status', () => {
@@ -76,6 +79,7 @@ describe('GET /api/events/[eventId]/registration-status', () => {
     // 連携ボタンの飛び先（共通ポータル）も一緒に返す
     expect(await response.json()).toEqual({
       registered: true,
+      pushEnabled: true,
       portalUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
     });
     // 本人キーは登録時と同じ導出（端末 uid のハッシュ）で引く
@@ -83,13 +87,26 @@ describe('GET /api/events/[eventId]/registration-status', () => {
   });
 
   it('購読者レコードが無い端末は registered: false', async () => {
-    mocks.subscriberGet.mockResolvedValue({ exists: false });
+    mocks.subscriberGet.mockResolvedValue({ exists: false, data: () => undefined });
     const response = await callGet('token');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       registered: false,
+      pushEnabled: false,
       portalUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
     });
+  });
+
+  it('通知オフ済みは registered: true のまま pushEnabled: false', async () => {
+    mocks.subscriberGet.mockResolvedValue({
+      exists: true,
+      data: () => ({ fcmToken: '', fcmTokens: [], pushOptOut: true, lang: 'ja' }),
+    });
+    const response = await callGet('token');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.registered).toBe(true);
+    expect(body.pushEnabled).toBe(false);
   });
 
   it('認証が無ければ 401 で、購読者は引かない', async () => {

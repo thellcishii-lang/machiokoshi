@@ -7,19 +7,16 @@ import {
 } from './event-reset';
 
 describe('resetTargets', () => {
-  it('方式A（full-daily）の日次リセットは全サブコレクションを消す', () => {
+  it('方式A（full-daily）の日次リセットはプッシュ購読を消さない（記録だけを消す）', () => {
     expect(resetTargets('full-daily', 'daily')).toEqual([
-      EVENT_SUBCOLLECTIONS.subscribers,
       EVENT_SUBCOLLECTIONS.members,
       EVENT_SUBCOLLECTIONS.claims,
       EVENT_SUBCOLLECTIONS.redemptions,
     ]);
   });
 
-  it('方式B（keep-phones）の日次リセットは購読だけを消し、電話番号と記録は保持する', () => {
-    expect(resetTargets('keep-phones', 'daily')).toEqual([
-      EVENT_SUBCOLLECTIONS.subscribers,
-    ]);
+  it('方式B（keep-phones）の日次リセットは何も消さない（購読も保持する）', () => {
+    expect(resetTargets('keep-phones', 'daily')).toEqual([]);
   });
 
   it('終了処理は方式によらず全サブコレクションを消す（電話番号消去）', () => {
@@ -73,6 +70,13 @@ describe('groupSubscriberTokensByLocale', () => {
     const byLocale = groupSubscriberTokensByLocale([
       { fcmToken: 'tok-1' },
       { fcmToken: 'tok-2', lang: 'fr' },
+    ]);
+    expect(byLocale.get('ja')).toEqual(['tok-1', 'tok-2']);
+  });
+
+  it('複数トークンのドキュメントは全トークンを対象にする', () => {
+    const byLocale = groupSubscriberTokensByLocale([
+      { fcmToken: 'tok-2', fcmTokens: ['tok-1', 'tok-2'], lang: 'ja' },
     ]);
     expect(byLocale.get('ja')).toEqual(['tok-1', 'tok-2']);
   });
