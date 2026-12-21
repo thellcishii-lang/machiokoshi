@@ -23,6 +23,8 @@ import {
   type CouponSettings,
 } from './event';
 import { getEvent } from './event-store';
+import { parseAdvertiserPageStyle } from './event-advertiser';
+import { parseLpPage, type ExhibitorLpPage } from './event-lp-page';
 import { normalizeLocale, parseLocalizedTexts, pickLocalizedText, resolveLocale, type Locale } from './i18n';
 import { translateText } from './translate';
 import { uiText } from './ui-text';
@@ -114,6 +116,14 @@ export interface EventExhibitor {
    * 未設定（旧ドキュメント）は null で、表示側は既定の絵文字に倒す。
    */
   chatIconUrl: string | null;
+  /**
+   * LP風ページのスロット（lib/event-lp-page.ts）。参加店ドキュメントの
+   * トップレベル項目 `lpPage`（profile の外。プロフィール保存で
+   * 消えない）。未設定・中身なしは null。
+   */
+  lpPage: ExhibitorLpPage | null;
+  /** ページの見せ方。'lp' = LP風、それ以外はベーシック。 */
+  pageStyle: 'basic' | 'lp';
 }
 
 function mapExhibitor(
@@ -151,6 +161,8 @@ function mapExhibitor(
       data.chatIconUrl.length <= 2048
         ? data.chatIconUrl
         : null,
+    lpPage: parseLpPage(data.lpPage, parseExhibitorKind(data.kind)),
+    pageStyle: parseAdvertiserPageStyle(data.pageStyle),
   };
 }
 
@@ -358,6 +370,19 @@ export async function updateExhibitorChatIconUrl(
     .update({ chatIconUrl });
 }
 
+/** LP風ページのスロットと見せ方を保存する（トップレベル項目）。 */
+export async function updateExhibitorLpPage(
+  eventId: string,
+  exhibitorId: string,
+  lpPage: ExhibitorLpPage | null,
+  pageStyle: 'basic' | 'lp',
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ lpPage, pageStyle });
+}
+
 /** 出店者の表示言語（個人の選択）を保存する。 */
 export async function updateExhibitorLanguage(
   eventId: string,
@@ -411,6 +436,8 @@ export async function createExhibitor(
     couponPaid: false,
     chatComment: '',
     chatIconUrl: null,
+    lpPage: null,
+    pageStyle: 'basic',
   };
   // hasAccessCode / delistedAt / closedAt はドキュメントの実フィールドから
   // 導く表示用の値で、作成時に保存するのは実フィールド（email / address /

@@ -11,7 +11,12 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
-import { getExhibitor } from '@/lib/event-coupon';
+import { getExhibitor, updateExhibitorLpPage } from '@/lib/event-coupon';
+import {
+  missingLpSlots,
+  normalizeLpPageInput,
+  type ExhibitorLpPage,
+} from '@/lib/event-lp-page';
 import {
   ExhibitorAccessError,
   deleteExhibitorByOrganizer,
@@ -29,6 +34,8 @@ function toAiExhibitor(exhibitor: {
   source: string;
   delistedAt: string | null;
   closedAt: string | null;
+  lpPage: ExhibitorLpPage | null;
+  pageStyle: 'basic' | 'lp';
 }) {
   return {
     id: exhibitor.id,
@@ -38,6 +45,8 @@ function toAiExhibitor(exhibitor: {
     source: exhibitor.source,
     delistedAt: exhibitor.delistedAt,
     closedAt: exhibitor.closedAt,
+    lpPage: exhibitor.lpPage,
+    pageStyle: exhibitor.pageStyle,
   };
 }
 
@@ -104,6 +113,52 @@ export async function PATCH(
     );
   }
 
+  // LP風ページ（pageStyle / lpPage）: 結果として 'lp' になるときは
+  // 必須スロットがそろっていないと 400 で断る（不足は lpMissing で返す）
+  const wantsLpChange = body.lpPage !== undefined || body.pageStyle !== undefined;
+  let nextLpPage = exhibitor.lpPage;
+  let nextPageStyle = exhibitor.pageStyle;
+  if (wantsLpChange) {
+    if (
+      body.pageStyle !== undefined &&
+      body.pageStyle !== 'basic' &&
+      body.pageStyle !== 'lp'
+    ) {
+      return NextResponse.json(
+        { error: 'pageStyle は basic か lp のどちらかで送ってください。' },
+        { status: 400 },
+      );
+    }
+    try {
+      if (body.lpPage !== undefined) {
+        nextLpPage = normalizeLpPageInput(body.lpPage, 'shop');
+      }
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error ? error.message : 'LPページの形式が不正です',
+        },
+        { status: 400 },
+      );
+    }
+    if (body.pageStyle !== undefined) {
+      nextPageStyle = body.pageStyle as 'basic' | 'lp';
+    }
+    if (nextPageStyle === 'lp') {
+      const missing = missingLpSlots(nextLpPage, 'shop');
+      if (missing.length > 0) {
+        return NextResponse.json(
+          {
+            error: `LP風ページの必須項目が不足しています: ${missing.join('、')}。不足分をお店の人に確認してから、そろえて送り直してください。`,
+            lpMissing: missing,
+          },
+          { status: 400 },
+        );
+      }
+    }
+  }
+
   try {
     await updateExhibitorByOrganizer({
       eventId,
@@ -111,6 +166,9 @@ export async function PATCH(
       ...(typeof body.name === 'string' ? { name: body.name } : {}),
       ...(typeof body.email === 'string' ? { email: body.email } : {}),
     });
+    if (wantsLpChange) {
+      await updateExhibitorLpPage(eventId, exhibitorId, nextLpPage, nextPageStyle);
+    }
     const updated = await loadShop(eventId, exhibitorId);
     const summary = `参加店の基本情報を更新しました（「${updated?.name ?? exhibitor.name}」）`;
     await recordAiEditLog(db, eventId, {

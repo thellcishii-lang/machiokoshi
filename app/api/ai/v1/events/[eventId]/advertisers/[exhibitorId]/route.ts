@@ -8,6 +8,10 @@ import { requireAiEditKey } from '@/lib/event-auth';
 import { getExhibitor } from '@/lib/event-coupon';
 import { validateAdvertiserPageInput } from '@/lib/event-advertiser';
 import {
+  missingLpSlots,
+  normalizeLpPageInput,
+} from '@/lib/event-lp-page';
+import {
   isAdsActionAllowed,
   resolveAdsOptionEnabled,
   saveAdvertiserPage,
@@ -62,7 +66,11 @@ export async function PUT(
       });
       changes.push('広告主情報');
     }
-    if (body.advertiserPage !== undefined || body.pageStyle !== undefined) {
+    if (
+      body.advertiserPage !== undefined ||
+      body.pageStyle !== undefined ||
+      body.lpPage !== undefined
+    ) {
       const pageInput =
         body.advertiserPage !== undefined &&
         typeof body.advertiserPage === 'object' &&
@@ -78,12 +86,49 @@ export async function PUT(
       if (!validation.ok) {
         return NextResponse.json({ error: validation.error }, { status: 400 });
       }
+      // LP風ページ: 結果として 'lp' になるときは必須スロットの不足で断る
+      let nextLpPage = exhibitor.lpPage;
+      if (body.lpPage !== undefined) {
+        try {
+          nextLpPage = normalizeLpPageInput(body.lpPage, 'advertiser');
+        } catch (error) {
+          return NextResponse.json(
+            {
+              error:
+                error instanceof Error
+                  ? error.message
+                  : 'LPページの形式が不正です',
+            },
+            { status: 400 },
+          );
+        }
+      }
+      // lpPage だけの送信では見せ方を変えない（既存の pageStyle を維持）
+      const nextPageStyle =
+        body.pageStyle === undefined && body.advertiserPage === undefined
+          ? exhibitor.pageStyle
+          : validation.pageStyle;
+      if (nextPageStyle === 'lp') {
+        const missing = missingLpSlots(nextLpPage, 'advertiser', {
+          url: validation.value.linkUrl,
+        });
+        if (missing.length > 0) {
+          return NextResponse.json(
+            {
+              error: `LP風ページの必須項目が不足しています: ${missing.join('、')}。不足分を広告主の人に確認してから、そろえて送り直してください。`,
+              lpMissing: missing,
+            },
+            { status: 400 },
+          );
+        }
+      }
       const saved = await saveAdvertiserPage(
         db,
         eventId,
         exhibitorId,
         validation.value,
-        validation.pageStyle,
+        nextPageStyle,
+        body.lpPage !== undefined ? nextLpPage : undefined,
       );
       if (!saved.ok) {
         return NextResponse.json(
