@@ -27,7 +27,8 @@ export type VisitorTileId =
   | 'links'
   | 'ads'
   | 'qr'
-  | 'language';
+  | 'language'
+  | 'link';
 
 /** タイルの補助行の種類。文言の組み立ては画面側（言語辞書）が行う。 */
 export type VisitorTileMeta =
@@ -104,6 +105,11 @@ export interface VisitorTileInput {
   chatVisible: boolean;
   /** チャットの未読合計（バッジ表示用。未取得は 0）。 */
   chatUnreadCount: number;
+  /**
+   * 引き継ぎ・連携タイルを出すか。SMS 認証（電話番号キー）の
+   * プロジェクトでは引き継ぎ自体が不要なため出さない。
+   */
+  linkVisible: boolean;
 }
 
 /**
@@ -247,6 +253,17 @@ export function buildVisitorTiles(input: VisitorTileInput): VisitorTile[] {
     labelKey: 'language',
     meta: { type: 'none' },
   });
+  // 引き継ぎ・連携は言語タイルとは別の独立タイル（登録前でも出す。
+  // 新しい端末（未登録）でも引き継ぎの入口に届くようにするため）
+  if (input.linkVisible) {
+    tiles.push({
+      id: 'link',
+      kind: 'section',
+      icon: '🔐',
+      labelKey: 'linkTileTitle',
+      meta: { type: 'none' },
+    });
+  }
   return tiles;
 }
 

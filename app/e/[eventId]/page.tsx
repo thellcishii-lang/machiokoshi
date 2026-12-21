@@ -1809,6 +1809,7 @@ export default function EventVisitorPage() {
     admissionQrStored: admissionQr?.stored === true,
     chatVisible: event.chat?.visible === true,
     chatUnreadCount: chatUnread,
+    linkVisible: event.smsAuthEnabled !== true,
   });
 
   // アコーディオン式の開閉（同時に開けるのは1つだけ）。
@@ -1905,22 +1906,6 @@ export default function EventVisitorPage() {
             </p>
           </div>
         </div>
-        <a
-          href={portalUrl ?? '/portal'}
-          style={{
-            background: '#b45309',
-            color: '#fff',
-            borderRadius: 999,
-            padding: '7px 16px',
-            fontSize: 12.5,
-            fontWeight: 700,
-            textDecoration: 'none',
-            whiteSpace: 'nowrap',
-            marginTop: 4,
-          }}
-        >
-          {uiText(locale, 'portalLink')}
-        </a>
       </div>
 
       {/* 帯: 主行はお客さんトップの表示名（管理人設定。未設定なら
@@ -1967,18 +1952,6 @@ export default function EventVisitorPage() {
           {uiText(locale, 'siteViewButton')} ›
         </p>
       </a>
-
-      {/* 機種変更にそなえる Authenticator 連携の入口。言語選択の下に
-          常時出すため、新しい端末（未登録）でも引き継ぎの入口に届く。
-          連携は任意で、登録フローには干渉しない。SMS 認証（電話番号
-          キー）のプロジェクトは電話番号が本人キーのため対象外。 */}
-      {event.smsAuthEnabled !== true && (
-        <VisitorAuthenticatorLink
-          locale={locale}
-          mode={phase === 'done' ? 'registered' : 'unregistered'}
-          accent={VIOLET}
-        />
-      )}
 
       {/* 上部の入口・セクションはすべて2列タイルで並べる（初詣の
           タイル完成形を移植）。セクションタイルを押すと中身がタイル列の
@@ -2071,6 +2044,41 @@ export default function EventVisitorPage() {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* 引き継ぎ・連携タイルの展開先: Authenticator 連携の入口と
+          共通ポータルへの入口。タイルは登録前でも常時出るため、
+          新しい端末（未登録）でも引き継ぎの入口に届く。連携は任意で、
+          登録フローには干渉しない。SMS 認証（電話番号キー）の
+          プロジェクトは電話番号が本人キーのため対象外（タイル自体
+          出さない）。 */}
+      {openSection === 'link' && event.smsAuthEnabled !== true && (
+        <div ref={openContentRef} style={{ scrollMarginTop: 12, marginTop: 12 }}>
+          {sectionCloseRow}
+          <VisitorAuthenticatorLink
+            locale={locale}
+            mode={phase === 'done' ? 'registered' : 'unregistered'}
+            accent={VIOLET}
+          />
+          <a
+            href={portalUrl ?? '/portal'}
+            style={{
+              display: 'block',
+              marginTop: 12,
+              padding: '12px 0',
+              textAlign: 'center',
+              borderRadius: 12,
+              backgroundColor: '#ffffff',
+              border: '1px solid rgba(76, 29, 149, 0.28)',
+              color: VIOLET,
+              fontSize: 14,
+              fontWeight: 700,
+              textDecoration: 'none',
+            }}
+          >
+            {uiText(locale, 'authPortalOpenButton')}
+          </a>
         </div>
       )}
 
