@@ -12,6 +12,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { authAdmin, db } from './firebase-admin';
 import { resolveMemberIdFromClaims } from './event-member-auth';
+import { getMemberAlias } from './member-alias';
 import { EVENT_SUBCOLLECTIONS } from './event';
 import { getEvent } from './event-store';
 import { buildNotices, listCampaigns } from './event-push';
@@ -254,10 +255,13 @@ export async function resolvePortalMember(
   if (!authHeader?.startsWith('Bearer ')) return null;
   try {
     const decoded = await authAdmin.verifyIdToken(authHeader.slice(7));
-    const memberId = resolveMemberIdFromClaims(decoded, false);
-    if (!memberId || typeof decoded.uid !== 'string' || !decoded.uid) {
+    const baseMemberId = resolveMemberIdFromClaims(decoded, false);
+    if (!baseMemberId || typeof decoded.uid !== 'string' || !decoded.uid) {
       return null;
     }
+    // ポータル引き継ぎで別名が付いた端末は、本人の memberId として扱う
+    const memberId =
+      (await getMemberAlias(baseMemberId).catch(() => null)) ?? baseMemberId;
     return { memberId, uid: decoded.uid };
   } catch {
     return null;
@@ -268,6 +272,8 @@ export async function resolvePortalMember(
 export interface PortalTile {
   eventId: string;
   name: string;
+  /** アプリ用アイコン URL（未設定は空文字）。共通ポータルのタイル用 */
+  iconUrl: string;
   themeColor: string | null;
   url: string;
   /** 未読のお知らせ件数（赤バッジ） */
@@ -331,6 +337,10 @@ export async function buildPortalTile(
   return {
     eventId,
     name: event.name,
+    // タイルのアイコンは管理人が設定したアプリ用アイコン（お客さん
+    // ページのホーム画面アイコンと同じ画像）。未設定なら空で、
+    // 共通ポータル側は文字タイルになる。
+    iconUrl: event.appIconUrl ?? '',
     themeColor: event.themeColor,
     url: `/e/${eventId}`,
     unreadCount,

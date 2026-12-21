@@ -65,6 +65,7 @@ beforeEach(() => {
   mocks.buildPortalTile.mockResolvedValue({
     eventId: 'event-1',
     name: '飯能神社',
+    iconUrl: '',
     themeColor: null,
     url: '/e/event-1',
     unreadCount: 0,

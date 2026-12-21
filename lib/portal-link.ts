@@ -35,6 +35,8 @@ export const PORTAL_LINK_PRODUCT = 'machiokoshi';
 export const PORTAL_LINK_API_URL = 'https://push-taro.com/api/portal/link';
 /** 本家のセッション発行（連携ボタンの飛び先） */
 export const PORTAL_SESSION_URL = 'https://push-taro.com/api/portal/session';
+/** 共通ポータルの画面そのもの（マイポータルに戻る導線の飛び先） */
+export const PORTAL_HOME_URL = 'https://push-taro.com/portal';
 /** 共有シークレットを入れる環境変数名 */
 export const PORTAL_LINK_SECRET_ENV_NAME = 'PORTAL_LINK_SECRET';
 /** 送信済みタイルの控え（バッジ再送の判定用） */
@@ -87,7 +89,9 @@ export interface UnifiedDestinationInput {
  * アプリ内ポータルのタイルを、共通ポータル向けの参加先に寄せる。
  * タイルの URL はアプリ内向けの相対パス（/e/{eventId}）のため、
  * 共通ポータル（push-taro.com）から辿れるよう絶対 URL に直す。
- * プロジェクトにアイコン画像の項目は無いため iconUrl は空。
+ * アイコンはプロジェクトのアプリ用アイコン（tile.iconUrl）を送る。
+ * 控えの一致判定に iconUrl が入っているため、アイコン変更時は
+ * 件数が同じでも送り直される。
  */
 export function toUnifiedDestination(
   tile: PortalTile,
@@ -96,7 +100,7 @@ export function toUnifiedDestination(
   return {
     destinationId: tile.eventId,
     name: tile.name,
-    iconUrl: '',
+    iconUrl: tile.iconUrl,
     themeColor: tile.themeColor,
     url: tile.url.startsWith('/') ? `${origin}${tile.url}` : tile.url,
     unreadCount: tile.unreadCount,

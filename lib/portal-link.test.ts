@@ -82,6 +82,7 @@ describe('toUnifiedDestination', () => {
   const tile: PortalTile = {
     eventId: 'demo-kagura-curry',
     name: '神楽カレープロジェクト',
+    iconUrl: 'https://example.com/icon.png',
     themeColor: '#b45309',
     url: '/e/demo-kagura-curry',
     unreadCount: 2,
@@ -93,7 +94,7 @@ describe('toUnifiedDestination', () => {
     expect(toUnifiedDestination(tile, 'https://example.app')).toEqual({
       destinationId: 'demo-kagura-curry',
       name: '神楽カレープロジェクト',
-      iconUrl: '',
+      iconUrl: 'https://example.com/icon.png',
       themeColor: '#b45309',
       url: 'https://example.app/e/demo-kagura-curry',
       unreadCount: 2,
@@ -176,6 +177,20 @@ describe('控え（スナップショット）', () => {
     expect(portalTileSnapshotsEqual(base, base, '2026-12-21')).toBe(false);
     // todayJst を渡さなければ従来どおり中身だけで判定する
     expect(portalTileSnapshotsEqual(base, base)).toBe(true);
+  });
+
+  it('portalTileSnapshotsEqual はアイコンが変わったら件数が同じでも false（送り直し）', () => {
+    const base = snapshotFromDestination(DESTINATION);
+    const withIcon = { ...base, iconUrl: 'https://example.com/icon.png' };
+    // 旧控え（iconUrl 空）はアイコン付きで送り直しになる
+    expect(portalTileSnapshotsEqual(base, withIcon)).toBe(false);
+    expect(
+      portalTileSnapshotsEqual(
+        { ...base, iconUrl: 'https://example.com/old.png' },
+        withIcon,
+      ),
+    ).toBe(false);
+    expect(portalTileSnapshotsEqual(withIcon, { ...withIcon })).toBe(true);
   });
 
   it('normalizeTileSnapshot は syncedDate を保持する', () => {
