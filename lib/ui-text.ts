@@ -435,10 +435,10 @@ export const UI_TEXT = {
     ko: '전화번호와 쿠폰 취득·사용 기록은 행사 기간 동안 보관되며, 이벤트 종료 시 삭제됩니다.',
   },
   fullDailyNote: {
-    ja: '来場とクーポンの記録は毎日リセットされます。通知の登録はプロジェクト期間中保持され、プロジェクト終了時に消去されます。',
-    en: 'Visit and coupon records are reset every day. Your notification registration is kept during the project period and deleted when the project ends.',
-    zh: '到访与优惠券记录每天重置。通知登记将在项目期间保留，项目结束时删除。',
-    ko: '방문 및 쿠폰 기록은 매일 초기화됩니다. 알림 등록은 프로젝트 기간 동안 보관되며 프로젝트 종료 시 삭제됩니다.',
+    ja: '登録情報はプロジェクトの期間中保持され、毎日消去されることはありません。電話番号は集めていません。',
+    en: 'Your registration is kept for the duration of the project and is never deleted daily. We do not collect phone numbers.',
+    zh: '登记信息将在项目期间保留，不会每天删除。我们不收集电话号码。',
+    ko: '등록 정보는 프로젝트 기간 동안 보관되며 매일 삭제되지 않습니다. 전화번호는 수집하지 않습니다.',
   },
   couponsTitle: {
     ja: 'クーポン',

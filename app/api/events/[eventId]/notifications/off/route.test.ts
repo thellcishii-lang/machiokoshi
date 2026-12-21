@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getEvent: vi.fn(),
   findOrganizerByOwnerUid: vi.fn(),
   unsubscribeFromTopic: vi.fn(async (_tokens: string[], _topic: string) => ({})),
+  setPortalEventMuted: vi.fn(async () => {}),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({
@@ -56,6 +57,11 @@ vi.mock('@/lib/event-store', () => ({
 vi.mock('@/lib/organizers', () => ({
   findOrganizerByOwnerUid: mocks.findOrganizerByOwnerUid,
 }));
+vi.mock('@/lib/portal', () => ({
+  isPortalEventMuted: vi.fn(async () => false),
+  recordPortalMembership: vi.fn(async () => {}),
+  setPortalEventMuted: mocks.setPortalEventMuted,
+}));
 
 const { POST } = await import('./route');
 const { memberIdForDevice } = await import('@/lib/event-coupon');
@@ -91,6 +97,7 @@ beforeEach(() => {
   mocks.findOrganizerByOwnerUid.mockReset();
   mocks.findOrganizerByOwnerUid.mockResolvedValue(null);
   mocks.unsubscribeFromTopic.mockClear();
+  mocks.setPortalEventMuted.mockClear();
 });
 
 describe('通知オフ API', () => {
@@ -115,6 +122,12 @@ describe('通知オフ API', () => {
     expect(mocks.subscribers.get(MEMBER_ID)?.fcmTokens).toEqual([]);
     expect(mocks.subscribers.get(MEMBER_ID)?.fcmToken).toBe('');
     expect(mocks.subscribers.get(MEMBER_ID)?.pushOptOut).toBe(true);
+    // ポータルのミュート仕組みにもオフが記録される
+    expect(mocks.setPortalEventMuted).toHaveBeenCalledWith(
+      MEMBER_ID,
+      EVENT_ID,
+      true,
+    );
   });
 
   it('イベントが無ければ認証で弾かれる（401）', async () => {

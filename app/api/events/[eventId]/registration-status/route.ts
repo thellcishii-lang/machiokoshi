@@ -24,6 +24,7 @@ import {
   syncUnifiedPortalTile,
 } from '@/lib/portal-link';
 import { subscriberTokens } from '@/lib/event-register';
+import { isPortalEventMuted } from '@/lib/portal';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,9 +55,15 @@ export async function GET(
   // こちらで「通知が有効か」を表示する。本人が通知をオフにした場合は
   // レコードが残っても pushEnabled は false になる。
   const subData = subscriberSnap.exists ? subscriberSnap.data() : undefined;
+  // ポータルで通知オフにした先も「通知は有効でない」として返す。
+  // ミュート判定に失敗したときはオフ側に倒す（付け直しの誤作動防止）。
+  const portalMuted = registered
+    ? await isPortalEventMuted(memberId, eventId).catch(() => true)
+    : false;
   const pushEnabled =
     registered &&
     subData?.pushOptOut !== true &&
+    !portalMuted &&
     subscriberTokens(subData).length > 0;
 
   if (registered) {

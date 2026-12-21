@@ -507,8 +507,9 @@ export async function notifyMemberOfChatReply(
     if (!snap.exists) return false;
     const tokens = subscriberTokens(snap.data());
     if (tokens.length === 0) return false;
+    // ミュート判定に失敗したときは送らない側（オフ側）に倒す
     const muted = await isPortalEventMuted(memberId, eventId).catch(
-      () => false,
+      () => true,
     );
     if (muted) return false;
     let delivered = false;

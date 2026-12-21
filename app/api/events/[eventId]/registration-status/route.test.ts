@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   findOrganizerByOwnerUid: vi.fn(),
   subscriberDoc: vi.fn(),
   subscriberGet: vi.fn(),
+  isPortalEventMuted: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({
@@ -34,6 +35,9 @@ vi.mock('@/lib/event-store', () => ({
 }));
 vi.mock('@/lib/organizers', () => ({
   findOrganizerByOwnerUid: mocks.findOrganizerByOwnerUid,
+}));
+vi.mock('@/lib/portal', () => ({
+  isPortalEventMuted: mocks.isPortalEventMuted,
 }));
 
 import { GET } from './route';
@@ -70,6 +74,7 @@ beforeEach(() => {
     exists: true,
     data: () => ({ fcmToken: 'token-1', fcmTokens: ['token-1'], lang: 'ja' }),
   });
+  mocks.isPortalEventMuted.mockResolvedValue(false);
 });
 
 describe('GET /api/events/[eventId]/registration-status', () => {
@@ -106,6 +111,21 @@ describe('GET /api/events/[eventId]/registration-status', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.registered).toBe(true);
+    expect(body.pushEnabled).toBe(false);
+  });
+
+  it('ポータルで通知オフなら pushEnabled: false', async () => {
+    mocks.isPortalEventMuted.mockResolvedValue(true);
+    const response = await callGet('token');
+    const body = await response.json();
+    expect(body.registered).toBe(true);
+    expect(body.pushEnabled).toBe(false);
+  });
+
+  it('ミュート判定に失敗したらオフ側に倒す（pushEnabled: false）', async () => {
+    mocks.isPortalEventMuted.mockRejectedValue(new Error('db down'));
+    const response = await callGet('token');
+    const body = await response.json();
     expect(body.pushEnabled).toBe(false);
   });
 
