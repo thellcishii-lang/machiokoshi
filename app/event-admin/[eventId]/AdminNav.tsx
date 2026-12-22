@@ -9,10 +9,11 @@
 // 構造: プロジェクト内の画面では、先頭に「プロジェクト一覧」への戻りリンク、
 // その下にプロジェクト名（見出し）、続いてプロジェクトメニュー
 // （ダッシュボード → AI連携（番号なし） → ①プッシュ＋消込 → ②予約配信
-// → ③クーポン管理 → ④レビュー管理 → ⑤設定 → ⑥チャット
-// → ⑦特設サイト編集 → ⑧広告管理 → ⑨課金 → ⑩投稿 → ⑪プッシュ申請
-// → 特設サイト（外部））を並べ、並びは初詣の左カラムに合わせる
-// （2026-12-22 石井さん指示。レビュー管理とプッシュ申請は町おこし固有）。
+// → ③クーポン管理 → ④参加者画面設定 → ⑤レビュー管理 → ⑥投稿管理
+// → ⑦チャット → ⑧特設サイト編集 → 特設サイトを開く（外部）
+// → ⑨広告管理 → ⑩課金管理 → ⑪プッシュ申請）を並べる
+// （2026-12-22 石井さん指定の並び。プッシュ＋消込は指定一覧に無いため
+// 残置・要確認。特設サイトを開くは特設サイト編集の横に置く）。
 // 今どのプロジェクトの中にいるかがサイドバーで分かるようにする。
 // プロジェクトのダッシュボード（/event-admin/[eventId]）を開いた時点で
 // サイドバーがこのプロジェクトメニューに切り替わる。
@@ -252,28 +253,28 @@ export function AdminNav({
         { key: '①', href: `/event-admin/${eventId}/push`, label: adminText(locale, 'navPush'), icon: pushIcon },
         { key: '②', href: `/event-admin/${eventId}/schedule`, label: adminText(locale, 'navSchedule'), icon: scheduleIcon },
         { key: '③', href: `/event-admin/${eventId}/coupons`, label: adminText(locale, 'navCoupons'), icon: couponsIcon },
-        { key: '④', href: `/event-admin/${eventId}/reviews`, label: adminText(locale, 'navReviews'), icon: reviewsIcon },
-        { key: '⑤', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
-        { key: '⑥', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: chatIcon },
+        { key: '④', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
+        { key: '⑤', href: `/event-admin/${eventId}/reviews`, label: adminText(locale, 'navReviews'), icon: reviewsIcon },
+        { key: '⑥', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: socialIcon },
+        { key: '⑦', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: chatIcon },
         // 特設サイト編集は公開ページの表示内容（紹介文・ヒーロー画像・
         // 追加事項）を編集する画面。末尾の外部リンク（公開ページそのもの）
         // とは別物。
-        { key: '⑦', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSiteEdit'), icon: siteEditIcon },
-        { key: '⑧', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: adsIcon },
-        // 課金は別料金オプション。ナビは常時出し、オプション OFF の
-        // 契約では課金ページ側で案内文を出す（API が 404 を返す）。
-        { key: '⑨', href: `/event-admin/${eventId}/billing`, label: adminText(locale, 'navBilling'), icon: billingIcon },
-        { key: '⑩', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: socialIcon },
-        { key: '⑪', href: `/event-admin/${eventId}/push-requests`, label: adminText(locale, 'navPushRequests'), icon: pushIcon },
-        // 特設サイトは本家（push-taro.com）上の公開ページ。宣伝に使う
-        // URL へすぐ飛べるよう、末尾に外部リンクとして置く。
+        { key: '⑧', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSiteEdit'), icon: siteEditIcon },
+        // 特設サイトは本家（push-taro.com）上の公開ページ。編集の横に
+        // 開くボタンを置く（初詣と同じ形）。
         {
           key: '特設',
           href: specialSiteUrl(eventId),
-          label: adminText(locale, 'navSpecialSite'),
+          label: adminText(locale, 'specialSiteOpen'),
           icon: externalIcon,
           external: true,
         },
+        { key: '⑨', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: adsIcon },
+        // 課金は別料金オプション。ナビは常時出し、オプション OFF の
+        // 契約では課金ページ側で案内文を出す（API が 404 を返す）。
+        { key: '⑩', href: `/event-admin/${eventId}/billing`, label: adminText(locale, 'navBilling'), icon: billingIcon },
+        { key: '⑪', href: `/event-admin/${eventId}/push-requests`, label: adminText(locale, 'navPushRequests'), icon: pushIcon },
       ]
     : [
         { key: '設定', href: '/event-admin', label: adminText(locale, 'navSettings'), icon: settingsIcon },

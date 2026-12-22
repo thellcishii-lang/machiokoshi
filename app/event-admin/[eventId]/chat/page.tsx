@@ -443,7 +443,7 @@ export default function EventChatAdminPage() {
         <AdminNav
           eventId={eventId}
           eventName={eventName}
-          current="⑥"
+          current="⑦"
           locale={locale}
         />
       }
