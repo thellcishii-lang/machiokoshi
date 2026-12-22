@@ -33,6 +33,8 @@ import { buildPortalTile, type PortalTile } from './portal';
 export const PORTAL_LINK_PRODUCT = 'machiokoshi';
 /** 本家の登録 API */
 export const PORTAL_LINK_API_URL = 'https://push-taro.com/api/portal/link';
+/** 通知中継 API（マイポータルの購読へ同じ通知を届ける） */
+export const PORTAL_NOTIFY_API_URL = 'https://push-taro.com/api/portal/notify';
 /** 本家のセッション発行（連携ボタンの飛び先） */
 export const PORTAL_SESSION_URL = 'https://push-taro.com/api/portal/session';
 /** 共通ポータルの画面そのもの（マイポータルに戻る導線の飛び先） */
@@ -273,6 +275,61 @@ export async function removeUnifiedPortalDestination(
     buildRemoveRequestBody(identityKey, destinationId),
     deps,
   );
+}
+
+/** 通知中継で送る内容（本家 PortalNotifyRequest と同形） */
+export interface PortalNotifyInput {
+  title: string;
+  body: string;
+  /** 参加先ID（プロジェクトID）。タップ先とポータル側ミュート判定に使う */
+  destinationId?: string;
+  iconUrl?: string;
+}
+
+/** 通知中継のリクエストボディを組み立てる（純粋関数）。 */
+export function buildPortalNotifyBody(
+  identityKey: string,
+  input: PortalNotifyInput,
+): Record<string, unknown> {
+  return {
+    product: PORTAL_LINK_PRODUCT,
+    identityKey,
+    title: input.title,
+    body: input.body,
+    ...(input.destinationId ? { destinationId: input.destinationId } : {}),
+    ...(input.iconUrl ? { iconUrl: input.iconUrl } : {}),
+  };
+}
+
+/**
+ * 通知中継 API へ POST する。シークレット未設定なら何もせず false。
+ * 失敗しても例外は投げない（製品側の通知送信を止めないため）。
+ */
+export async function postPortalNotify(
+  body: Record<string, unknown>,
+  deps: PortalLinkSendDeps = {},
+): Promise<boolean> {
+  const secret = deps.secret !== undefined ? deps.secret : portalLinkSecret();
+  if (!secret) return false;
+  const fetchFn = deps.fetchFn ?? defaultPortalLinkFetch;
+  try {
+    const res = await fetchFn(PORTAL_NOTIFY_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-portal-secret': secret,
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      console.warn('[portal-notify] 共通ポータルへの中継が失敗:', res.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn('[portal-notify] 共通ポータルへの中継でエラー:', error);
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
