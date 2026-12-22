@@ -14,8 +14,12 @@ import { getExhibitor } from '@/lib/event-coupon';
 import type { SiteChatSettings } from '@/lib/event-site';
 import {
   SITE_OPEN_ROOM_ID,
+  chatPushPreview,
+  exhibitorChatUrl,
   normalizeChatMessageInput,
   normalizeChatName,
+  notifyOperatorOfChatMessage,
+  organizerChatUrl,
   shopOpenChatAvailable,
 } from '@/lib/event-chat';
 import {
@@ -254,6 +258,24 @@ export async function POST(
     imageUrl: input.imageUrl,
     posterIconUrl,
   });
+  // ルームの持ち主（参加店／管理人）が閉じていても気づけるよう知らせる。
+  // お客さん全員への一斉送信はしない（公開ルームの性質上、持ち主だけ）。
+  const openPush = {
+    title: `${name}｜オープンチャットに投稿がありました`,
+    body: chatPushPreview(input.text, input.imageUrl),
+  };
+  if (roomId === SITE_OPEN_ROOM_ID) {
+    await notifyOperatorOfChatMessage(eventId, { kind: 'organizer' }, {
+      ...openPush,
+      url: organizerChatUrl(eventId),
+    });
+  } else {
+    await notifyOperatorOfChatMessage(
+      eventId,
+      { kind: 'exhibitor', exhibitorId: roomId },
+      { ...openPush, url: exhibitorChatUrl(eventId) },
+    );
+  }
   return NextResponse.json({
     message: {
       id: message.id,
