@@ -44,6 +44,7 @@ import { SiteViewer } from '@/components/SiteViewer';
 import { themeCssVars, themePalette } from '@/lib/theme-color';
 import PoweredByFooter from '@/components/PoweredByFooter';
 import { VisitorAuthenticatorLink } from '@/components/VisitorAuthenticatorLink';
+import { PortalAddButton } from '@/components/PortalAddButton';
 import StampCelebration from '@/components/StampCelebration';
 import { GachaSection } from '@/components/GachaSection';
 import type { GachaView } from '@/lib/event-gacha';
@@ -2039,7 +2040,9 @@ export default function EventVisitorPage() {
     admissionQrStored: admissionQr?.stored === true,
     chatVisible: event.chat?.visible === true,
     chatUnreadCount: chatUnread,
-    linkVisible: event.smsAuthEnabled !== true,
+    // SMS 認証でもマイポータルへの1タップ追加の入口として出す
+    // （Authenticator 連携は対象外で、ポータル入口だけを出す）
+    linkVisible: true,
   });
 
   // アコーディオン式の開閉（同時に開けるのは1つだけ）。
@@ -2310,20 +2313,31 @@ export default function EventVisitorPage() {
       )}
 
       {/* 引き継ぎ・連携タイルの展開先: Authenticator 連携の入口と
-          共通ポータルへの入口。タイルは登録前でも常時出るため、
+          マイポータルへの1タップ追加。タイルは登録前でも常時出るため、
           新しい端末（未登録）でも引き継ぎの入口に届く。連携は任意で、
           登録フローには干渉しない。SMS 認証（電話番号キー）の
-          プロジェクトは電話番号が本人キーのため対象外（タイル自体
-          出さない）。 */}
-      {openSection === 'link' && event.smsAuthEnabled !== true && (
+          プロジェクトは Authenticator 連携が対象外のため、ポータルへの
+          入口（1タップ追加）だけを出す。 */}
+      {openSection === 'link' && (
         <div ref={openContentRef} style={{ scrollMarginTop: 12, marginTop: 12 }}>
           {sectionCloseRow}
-          <VisitorAuthenticatorLink
-            locale={locale}
-            mode={phase === 'done' ? 'registered' : 'unregistered'}
-            accent={VIOLET}
-            portalSessionUrl={portalSessionUrl}
-          />
+          {event.smsAuthEnabled !== true ? (
+            <VisitorAuthenticatorLink
+              locale={locale}
+              mode={phase === 'done' ? 'registered' : 'unregistered'}
+              eventId={eventId}
+              accent={VIOLET}
+              portalSessionUrl={portalSessionUrl}
+            />
+          ) : (
+            <PortalAddButton
+              locale={locale}
+              mode={phase === 'done' ? 'registered' : 'unregistered'}
+              eventId={eventId}
+              accent={VIOLET}
+              portalSessionUrl={portalSessionUrl}
+            />
+          )}
         </div>
       )}
 

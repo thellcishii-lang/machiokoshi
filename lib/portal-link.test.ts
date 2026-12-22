@@ -10,6 +10,7 @@ import {
   buildRemoveRequestBody,
   buildUnifiedPortalSessionUrl,
   buildUpsertRequestBody,
+  isParticipationAddedToPortal,
   isPortalLinkEnabled,
   normalizeTileSnapshot,
   portalLinkSecret,
@@ -55,6 +56,45 @@ describe('buildUnifiedPortalSessionUrl', () => {
     );
     expect(url.searchParams.get('link_product')).toBe('machiokoshi');
     expect(url.searchParams.get('link_key')).toBe('member-abc');
+    expect(url.searchParams.get('added_destination')).toBeNull();
+  });
+
+  it('1タップ追加の遷移では added_destination も付ける', () => {
+    expect(
+      buildUnifiedPortalSessionUrl('member-abc', {
+        addedDestinationId: 'demo-kagura-curry',
+      }),
+    ).toBe(
+      'https://push-taro.com/api/portal/session?link_product=machiokoshi&link_key=member-abc&added_destination=demo-kagura-curry',
+    );
+  });
+});
+
+describe('isParticipationAddedToPortal（追加済み判定）', () => {
+  it('portalAddedAt があれば追加済み', () => {
+    expect(
+      isParticipationAddedToPortal({
+        portalAddedAt: '2026-12-22T03:00:00.000Z',
+      }),
+    ).toBe(true);
+  });
+
+  it('自動同期時代のタイル控えがあれば追加済み', () => {
+    expect(
+      isParticipationAddedToPortal({
+        portalLinkSnapshot: { name: 'x', url: '/e/x' },
+      }),
+    ).toBe(true);
+  });
+
+  it('控えが無ければ未追加', () => {
+    expect(isParticipationAddedToPortal({})).toBe(false);
+    expect(isParticipationAddedToPortal(null)).toBe(false);
+    expect(isParticipationAddedToPortal(undefined)).toBe(false);
+    expect(isParticipationAddedToPortal({ portalAddedAt: '  ' })).toBe(false);
+    expect(
+      isParticipationAddedToPortal({ portalLinkSnapshot: { name: 'x' } }),
+    ).toBe(false);
   });
 });
 

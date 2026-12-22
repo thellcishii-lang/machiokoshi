@@ -21,6 +21,16 @@
 //   - 文面は4言語辞書（lib/ui-text.ts）から引く。
 //   - 引き継ぎが成功したら、閉じる時に画面を読み直す（本人キーが新しい
 //     端末のものに切り替わり、登録状態の判定をやり直すため）。
+// マイポータルへの1タップ追加（登録済みビューの大きなボタン1つ）:
+//   - 未追加 … 「マイポータルに追加」。押すとサーバーが参加先タイルを
+//     本家へ送り（POST /api/portal/add）、返ってきた入口 URL へ遷移する。
+//     本家で既存の共通会員へ紐付く／無ければ作られ、追加完了の確認が
+//     ポータル画面に出る。
+//   - 追加済み … 「マイポータルに追加済み」。押すとポータルが開く。
+//   - 追加済みかどうかはサーバーの控え（GET /api/portal/add）で判定し、
+//     端末側の保存では判定しない。未登録ビューでは従来どおり
+//     「ポータルを開く」（引き継ぎ・連携の入口）。
+//
 //   - 共通ポータルで連携済みの人は「連携済み（ポータル）」表示に切り替え、
 //     この製品での連携手順は出さない（ポータルで1回連携すれば全製品が
 //     自動で対象）。未連携の人にはポータルで連携する案内も添える。
@@ -39,6 +49,8 @@ type Props = {
   locale: Locale;
   /** registered: 登録済みビュー用（案内文つき） / unregistered: 登録前用（引き継ぎ入口のみ） */
   mode: 'registered' | 'unregistered';
+  /** この参加先のプロジェクトID（マイポータルへの追加対象） */
+  eventId: string;
   /** 主色（プロジェクトのテーマ色。CSS 変数文字列も可） */
   accent?: string;
   /** 本人キー付き共通ポータル入口URL（呼び出し側が登録状態確認で受け取った分。無ければカード側の取得分を使う） */
@@ -94,7 +106,7 @@ const ghostButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT, portalSessionUrl: portalSessionUrlProp }: Props) {
+export function VisitorAuthenticatorLink({ locale, mode, eventId, accent = DEFAULT_ACCENT, portalSessionUrl: portalSessionUrlProp }: Props) {
   const t = (key: Parameters<typeof uiText>[1], values?: Record<string, string>) =>
     uiText(locale, key, values);
 
@@ -104,6 +116,9 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
   const [portalCovered, setPortalCovered] = useState(false);
   const [portalRecoveryId, setPortalRecoveryId] = useState<string | null>(null);
   const [portalSessionUrl, setPortalSessionUrl] = useState<string | null>(null);
+  // マイポータルへ追加済みか（サーバーの控えで判定。null = 取得中・不明）
+  const [portalAdded, setPortalAdded] = useState<boolean | null>(null);
+  const [portalAddBusy, setPortalAddBusy] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   // 「共通ポータルとは？」の説明の開閉
@@ -178,6 +193,23 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
           setPortalSessionUrl(typeof data.portalSessionUrl === 'string' ? data.portalSessionUrl : null);
         } else {
           setLinkState('off');
+        }
+        // マイポータルへ追加済みか（登録済みビューのボタン表示の正）。
+        // 取れなければ不明（null）のままにし、押した時点でサーバーが
+        // 判定する（追加は冪等なので二重追加にはならない）。
+        if (mode === 'registered') {
+          try {
+            const addRes = await fetch(
+              `/api/portal/add?eventId=${encodeURIComponent(eventId)}`,
+              { headers: { Authorization: `Bearer ${token}` } },
+            );
+            const addData = await addRes.json().catch(() => ({}));
+            if (addRes.ok && typeof addData.added === 'boolean') {
+              setPortalAdded(addData.added);
+            }
+          } catch {
+            // 状態が取れなくてもボタン自体は使える
+          }
         }
       } catch {
         setLinkState('off');
@@ -331,6 +363,32 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
   // 押された時点で取り直してからキー付き入口へ遷移する。取り直せない
   // 場合は遷移せず、エラーを出す。
   const handlePortalOpen = (clickEvent: React.MouseEvent<HTMLAnchorElement>) => {
+    // 登録済みで未追加（または状態不明）… サーバーに追加を実行させて
+    // から、返ってきた入口 URL（追加完了の確認つき）へ遷移する。
+    // 追加に失敗したら遷移せず失敗を出す（追加できていないのに
+    // ポータルだけ開いて「入っていない」状態にしない）。
+    if (mode === 'registered' && portalAdded !== true) {
+      clickEvent.preventDefault();
+      if (portalAddBusy) return;
+      setPortalError('');
+      setPortalAddBusy(true);
+      void (async () => {
+        try {
+          const data = await callApi('/api/portal/add', { eventId });
+          const nextUrl =
+            typeof data.portalUrl === 'string' && data.portalUrl
+              ? data.portalUrl
+              : null;
+          if (!nextUrl) throw new Error(t('portalAddFailed'));
+          setPortalAdded(true);
+          window.location.href = nextUrl;
+        } catch {
+          setPortalError(t('portalAddFailed'));
+          setPortalAddBusy(false);
+        }
+      })();
+      return;
+    }
     if (portalEntryUrl) return; // キー付き入口への通常の遷移
     clickEvent.preventDefault();
     void (async () => {
@@ -348,6 +406,24 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
       }
     })();
   };
+
+  // ボタンの表示（登録済みビューは追加の状態で出し分ける）
+  const portalButtonLabel =
+    mode !== 'registered'
+      ? t('authPortalOpenButton')
+      : portalAddBusy
+        ? t('portalAddBusy')
+        : portalAdded === true
+          ? t('portalAddedButton')
+          : portalAdded === false
+            ? t('portalAddButton')
+            : t('authStatusLoading');
+  const portalButtonNote =
+    mode !== 'registered'
+      ? null
+      : portalAdded === true
+        ? t('portalAddedNote')
+        : t('portalAddNote');
 
   const isOn = linkState === 'on';
   // ポータルで連携済みで、この製品自身の連携が無い人（連携手順は出さない）
@@ -512,14 +588,17 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
       </>
       )}
 
-      {/* 共通ポータルへの入口（このカード内ではここ1か所だけ）。
-          以前は小さな文字リンクと画面側のボタンが重なって2つ並び、
-          目立たなかったため、大きなボタンに一本化した。説明ボタンで
-          共通ポータルの説明を開ける。 */}
+      {/* マイポータルへの入口（このカード内ではここ1か所だけ）。
+          登録済みビューでは「マイポータルに追加／追加済み」の1タップ
+          追加ボタン、未登録ビューでは従来の入口。以前は小さな文字
+          リンクと画面側のボタンが重なって2つ並び、目立たなかったため、
+          大きなボタンに一本化した。説明ボタンで共通ポータルの説明を
+          開ける。 */}
       <div style={{ marginTop: 14 }}>
         <a
           href={portalEntryUrl ?? '#'}
           onClick={handlePortalOpen}
+          aria-disabled={portalAddBusy || undefined}
           style={{
             ...primaryButtonStyle,
             backgroundColor: accent,
@@ -527,10 +606,32 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
             textAlign: 'center',
             textDecoration: 'none',
             boxSizing: 'border-box',
+            ...(mode === 'registered' && portalAdded === true
+              ? {
+                  backgroundColor: '#ffffff',
+                  color: '#15803d',
+                  border: '2px solid #16a34a',
+                }
+              : {}),
+            opacity: portalAddBusy ? 0.6 : 1,
           }}
         >
-          {t('authPortalOpenButton')}
+          {mode === 'registered' && portalAdded === true ? '✓ ' : ''}
+          {portalButtonLabel}
         </a>
+        {portalButtonNote && (
+          <p
+            style={{
+              fontSize: 11.5,
+              color: '#64748b',
+              lineHeight: 1.7,
+              margin: '8px 0 0',
+              textAlign: 'center',
+            }}
+          >
+            {portalButtonNote}
+          </p>
+        )}
         {portalError && (
           <p style={{ fontSize: 12, color: '#dc2626', fontWeight: 700, margin: '8px 0 0', textAlign: 'center' }}>
             {portalError}

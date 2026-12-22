@@ -107,7 +107,8 @@ export interface VisitorTileInput {
   chatUnreadCount: number;
   /**
    * 引き継ぎ・連携タイルを出すか。SMS 認証（電話番号キー）の
-   * プロジェクトでは引き継ぎ自体が不要なため出さない。
+   * プロジェクトでも、マイポータルへの1タップ追加の入口として出す
+   * （Authenticator 連携自体は対象外）。
    */
   linkVisible: boolean;
 }
