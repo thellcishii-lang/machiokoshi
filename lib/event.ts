@@ -210,6 +210,19 @@ export interface EventConfig {
    * 読み取り時は空文字に倒す（検証・正規化は lib/event-site.ts）。
    */
   gourmetDefinition: string;
+  /**
+   * 主催者ページ（特設サイト左カラム「主催者」）に出す主催者名
+   * （管理人名。最大60字・1行）。管理人が特設サイト編集画面で設定する。
+   * 未設定は空文字。導入前に作られたプロジェクトには項目自体が無いため、
+   * 読み取り時は空文字に倒す（検証・正規化は lib/event-site.ts）。
+   * ひとこととアイコンはチャット設定（chat.organizerComment /
+   * chat.organizerIconUrl）の既存項目を使う。
+   */
+  organizerName: string;
+  /** 主催者ページに出す紹介文（最大1000字、改行可）。未設定は空文字。 */
+  organizerProfile: string;
+  /** 主催者ページに出す連絡先（最大300字、改行可）。未設定は空文字。 */
+  organizerContact: string;
   /** 特設サイトのヒーロー画像の公開URL。未設定は null。 */
   heroImageUrl: string | null;
   /**

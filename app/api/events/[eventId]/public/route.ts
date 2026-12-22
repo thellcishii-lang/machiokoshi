@@ -45,7 +45,22 @@ export async function GET(
         limit: MAX_PUBLIC_OPEN_CHAT_MESSAGES,
       })
     : [];
+  // 主催者ページ（特設サイト左カラム「主催者」）の表示データ。
+  // 名前・紹介文・連絡先は特設サイト編集の「主催者ページ」で設定する
+  // 項目、ひとこととアイコンはチャット設定の既存項目
+  // （chat.organizerComment / chat.organizerIconUrl）をそのまま出す。
+  // 未設定は '' / null で、表示側（本家）は空の行を出さない想定。
+  const organizer = {
+    name: event.organizerName,
+    profile: event.organizerProfile,
+    contact: event.organizerContact,
+    comment: chat.organizerComment,
+    iconUrl: chat.organizerIconUrl,
+  };
   return NextResponse.json({
+    // 本家との契約（payload トップレベルの organizer）。event.organizer
+    // と同じ値を両方に出す（既存項目はすべて event 配下のため）。
+    organizer,
     event: {
       name: event.name,
       startDate: event.startDate,
@@ -76,6 +91,8 @@ export async function GET(
       siteDescription: event.siteDescription,
       // ご当地グルメの定義（未設定は空文字）
       gourmetDefinition: event.gourmetDefinition,
+      // 主催者ページの表示データ（トップレベルの organizer と同じ値）
+      organizer,
       heroImageUrl: event.heroImageUrl,
       // トップ画像の見せ方と画像（スクラブ用。未設定のプロジェクトでは
       // { mode: 'single', images: [] } になり、表示側は heroImageUrl に倒す）

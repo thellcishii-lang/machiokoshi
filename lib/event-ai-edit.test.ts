@@ -210,6 +210,9 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
   const base: SiteSettings = {
     siteDescription: '',
     gourmetDefinition: '',
+    organizerName: '',
+    organizerProfile: '',
+    organizerContact: '',
     heroImageUrl: null,
     topVisual: { mode: 'single', images: [] },
     siteIconUrl: null,
@@ -270,13 +273,20 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
     ).toEqual(['SEOのページタイトルを自動生成に戻しました']);
   });
 
+  it('主催者ページの変更を要約する', () => {
+    const after: SiteSettings = { ...base, organizerName: '森里商店会' };
+    expect(summarizeSiteSettingsDiff(base, after)).toContain(
+      '主催者ページの内容を変更しました',
+    );
+  });
+
   it('pickAiSiteSettings は表示設定だけを切り出す', () => {
     const picked = pickAiSiteSettings({
       ...base,
       siteDescription: '紹介文',
     });
     expect(picked).toEqual({ ...base, siteDescription: '紹介文' });
-    expect(Object.keys(picked)).toHaveLength(9);
+    expect(Object.keys(picked)).toHaveLength(12);
   });
 });
 

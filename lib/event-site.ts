@@ -4,6 +4,10 @@
 // - siteDescription: ヒーローに表示する紹介文（最大300字）
 // - gourmetDefinition: ご当地グルメの定義（その土地のカレー等のルール・
 //   素材・スタイル。最大1000字、改行可）
+// - organizerName / organizerProfile / organizerContact: 主催者ページ
+//   （特設サイト左カラム「主催者」）に出す管理人の名前・紹介文・連絡先。
+//   ひとこと（chat.organizerComment）とアイコン（chat.organizerIconUrl）は
+//   チャット設定側の既存項目をそのまま使う
 // - heroImageUrl: ヒーロー画像の公開URL（未設定は null）
 // - topVisual: トップ画像の見せ方と画像（最大7枚）。mode が 'scrub' の
 //   ときはスクロールに連動して画像が切り替わる。画像が1枚以上ある場合は
@@ -92,6 +96,15 @@ export interface SiteSettings {
    * 管理人が書き、特設サイトに表示する。未設定は空文字。改行を含む。
    */
   gourmetDefinition: string;
+  /**
+   * 主催者ページに出す主催者名（管理人名。最大60字・1行）。
+   * 未設定は空文字。表示側（本家）は空のとき名前の行を出さない想定。
+   */
+  organizerName: string;
+  /** 主催者ページに出す紹介文（最大1000字、改行可）。未設定は空文字。 */
+  organizerProfile: string;
+  /** 主催者ページに出す連絡先（最大300字、改行可）。未設定は空文字。 */
+  organizerContact: string;
   heroImageUrl: string | null;
   /** トップ画像の見せ方と画像（最大7枚）。未設定は mode 'single'・images 空 */
   topVisual: SiteTopVisual;
@@ -120,6 +133,9 @@ export interface SiteSettings {
 
 export const MAX_SITE_DESCRIPTION_LENGTH = 300;
 export const MAX_GOURMET_DEFINITION_LENGTH = 1000;
+export const MAX_ORGANIZER_NAME_LENGTH = 60;
+export const MAX_ORGANIZER_PROFILE_LENGTH = 1000;
+export const MAX_ORGANIZER_CONTACT_LENGTH = 300;
 export const MAX_TOP_VISUAL_IMAGES = 7;
 export const MAX_SITE_NOTES = 5;
 export const MAX_SITE_NOTE_TITLE_LENGTH = 50;
@@ -173,6 +189,88 @@ export function normalizeGourmetDefinition(input: unknown): string {
 export function parseGourmetDefinition(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, MAX_GOURMET_DEFINITION_LENGTH);
+}
+
+/**
+ * 保存時検証: 主催者ページの文面（名前・紹介文・連絡先共通）。
+ * 未指定は空文字、空白のみも空文字に倒す。singleLine の項目（名前）は
+ * 改行を空白に潰す（ひとことと同じ扱い）。それ以外は改行を保持する。
+ */
+function normalizeOrganizerText(
+  input: unknown,
+  label: string,
+  maxLength: number,
+  singleLine: boolean,
+): string {
+  if (input === undefined || input === null) return '';
+  if (typeof input !== 'string') {
+    throw new Error(`${label}の形式が不正です`);
+  }
+  const text = singleLine
+    ? input.trim().replace(/\s*\n\s*/g, ' ')
+    : input.trim();
+  if (text.length > maxLength) {
+    throw new Error(`${label}は${maxLength}文字までです`);
+  }
+  return text;
+}
+
+/** 読み取り用: 主催者ページの文面。文字列でなければ空文字に倒す。 */
+function parseOrganizerText(
+  value: unknown,
+  maxLength: number,
+  singleLine: boolean,
+): string {
+  if (typeof value !== 'string') return '';
+  const text = singleLine
+    ? value.trim().replace(/\s*\n\s*/g, ' ')
+    : value.trim();
+  return text.slice(0, maxLength);
+}
+
+/** 保存時検証: 主催者名（管理人名）。1行・最大60字。 */
+export function normalizeOrganizerName(input: unknown): string {
+  return normalizeOrganizerText(
+    input,
+    '主催者名',
+    MAX_ORGANIZER_NAME_LENGTH,
+    true,
+  );
+}
+
+/** 読み取り用: 主催者名。文字列でなければ空文字に倒す。 */
+export function parseOrganizerName(value: unknown): string {
+  return parseOrganizerText(value, MAX_ORGANIZER_NAME_LENGTH, true);
+}
+
+/** 保存時検証: 主催者の紹介文。改行可・最大1000字。 */
+export function normalizeOrganizerProfile(input: unknown): string {
+  return normalizeOrganizerText(
+    input,
+    '主催者の紹介文',
+    MAX_ORGANIZER_PROFILE_LENGTH,
+    false,
+  );
+}
+
+/** 読み取り用: 主催者の紹介文。文字列でなければ空文字に倒す。 */
+export function parseOrganizerProfile(value: unknown): string {
+  return parseOrganizerText(value, MAX_ORGANIZER_PROFILE_LENGTH, false);
+}
+
+/** 保存時検証: 主催者の連絡先。改行可・最大300字。 */
+export function normalizeOrganizerContact(input: unknown): string {
+  return normalizeOrganizerText(
+    input,
+    '主催者の連絡先',
+    MAX_ORGANIZER_CONTACT_LENGTH,
+    false,
+  );
+}
+
+/** 読み取り用: 主催者の連絡先。文字列でなければ空文字に倒す。 */
+export function parseOrganizerContact(value: unknown): string {
+  return parseOrganizerText(value, MAX_ORGANIZER_CONTACT_LENGTH, false);
 }
 
 /** 保存時検証: 画像URL（ヒーロー画像・アイコン共通）。未指定・空は null。 */
@@ -692,6 +790,9 @@ export function parseSiteSettings(
   return {
     siteDescription: parseSiteDescription(source?.siteDescription),
     gourmetDefinition: parseGourmetDefinition(source?.gourmetDefinition),
+    organizerName: parseOrganizerName(source?.organizerName),
+    organizerProfile: parseOrganizerProfile(source?.organizerProfile),
+    organizerContact: parseOrganizerContact(source?.organizerContact),
     heroImageUrl: parseHeroImageUrl(source?.heroImageUrl),
     topVisual: parseTopVisual(source?.topVisual),
     siteIconUrl: parseSiteIconUrl(source?.siteIconUrl),

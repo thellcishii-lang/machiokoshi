@@ -3,7 +3,8 @@
 // app/event-admin/[eventId]/site/page.tsx
 // Push-taro 町おこし 管理人向けの特設サイト編集画面。
 // 本家（push-taro.com）上の特設サイトに表示される、プロジェクトごとの
-// 紹介文・ご当地グルメの定義・ヒーロー画像・トップ画像の見せ方
+// 紹介文・ご当地グルメの定義・主催者ページ（名前・紹介文・連絡先）・
+// ヒーロー画像・トップ画像の見せ方
 // （スクラブ、最大7枚）・アイコン・テーマカラー・
 // 追加事項（タイトル＋本文、最大5件）・トップの説明ブロックを編集する。
 // 説明ページ（ルールページ等）は別画面（./pages）で管理する。
@@ -48,6 +49,9 @@ import { specialSiteUrl } from '@/lib/special-site';
 import { eventShopApplyUrl } from '@/lib/app-origin';
 import {
   MAX_GOURMET_DEFINITION_LENGTH,
+  MAX_ORGANIZER_CONTACT_LENGTH,
+  MAX_ORGANIZER_NAME_LENGTH,
+  MAX_ORGANIZER_PROFILE_LENGTH,
   MAX_SITE_DESCRIPTION_LENGTH,
   MAX_SITE_NOTE_BODY_LENGTH,
   MAX_SITE_NOTE_TITLE_LENGTH,
@@ -174,6 +178,9 @@ export default function SiteEditAdminPage() {
   const [loadMessage, setLoadMessage] = useState('');
   const [description, setDescription] = useState('');
   const [gourmetDefinition, setGourmetDefinition] = useState('');
+  const [organizerName, setOrganizerName] = useState('');
+  const [organizerProfile, setOrganizerProfile] = useState('');
+  const [organizerContact, setOrganizerContact] = useState('');
   const [heroImageUrl, setHeroImageUrl] = useState<string | null>(null);
   const [topVisualMode, setTopVisualMode] = useState<TopVisualMode>('single');
   const [topVisualImages, setTopVisualImages] = useState<string[]>([]);
@@ -265,6 +272,19 @@ export default function SiteEditAdminPage() {
       setGourmetDefinition(
         typeof siteData.gourmetDefinition === 'string'
           ? siteData.gourmetDefinition
+          : '',
+      );
+      setOrganizerName(
+        typeof siteData.organizerName === 'string' ? siteData.organizerName : '',
+      );
+      setOrganizerProfile(
+        typeof siteData.organizerProfile === 'string'
+          ? siteData.organizerProfile
+          : '',
+      );
+      setOrganizerContact(
+        typeof siteData.organizerContact === 'string'
+          ? siteData.organizerContact
           : '',
       );
       setHeroImageUrl(
@@ -472,6 +492,9 @@ export default function SiteEditAdminPage() {
         body: JSON.stringify({
           siteDescription: description,
           gourmetDefinition,
+          organizerName,
+          organizerProfile,
+          organizerContact,
           heroImageUrl,
           topVisual: { mode: topVisualMode, images: topVisualImages },
           siteIconUrl,
@@ -493,6 +516,15 @@ export default function SiteEditAdminPage() {
       }
       if (typeof data.gourmetDefinition === 'string') {
         setGourmetDefinition(data.gourmetDefinition);
+      }
+      if (typeof data.organizerName === 'string') {
+        setOrganizerName(data.organizerName);
+      }
+      if (typeof data.organizerProfile === 'string') {
+        setOrganizerProfile(data.organizerProfile);
+      }
+      if (typeof data.organizerContact === 'string') {
+        setOrganizerContact(data.organizerContact);
       }
       setHeroImageUrl(
         typeof data.heroImageUrl === 'string' ? data.heroImageUrl : null,
@@ -640,6 +672,49 @@ export default function SiteEditAdminPage() {
               max: String(MAX_GOURMET_DEFINITION_LENGTH),
             })}
           </div>
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'organizerPageTitle')}</h2>
+        <p style={noteTextStyle}>{adminText(locale, 'organizerPageNote')}</p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <label style={labelStyle}>
+            {adminText(locale, 'organizerNameLabel')}
+            <input
+              style={inputStyle}
+              value={organizerName}
+              maxLength={MAX_ORGANIZER_NAME_LENGTH}
+              placeholder={adminText(locale, 'organizerNamePlaceholder')}
+              onChange={(e) => setOrganizerName(e.target.value)}
+            />
+          </label>
+          <label style={labelStyle}>
+            {adminText(locale, 'organizerProfileLabel')}
+            <textarea
+              style={{ ...inputStyle, minHeight: 110, resize: 'vertical' }}
+              value={organizerProfile}
+              maxLength={MAX_ORGANIZER_PROFILE_LENGTH}
+              placeholder={adminText(locale, 'organizerProfilePlaceholder')}
+              onChange={(e) => setOrganizerProfile(e.target.value)}
+            />
+          </label>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: -6, marginBottom: 12, textAlign: 'right' }}>
+            {adminText(locale, 'siteCharCount', {
+              count: String(organizerProfile.length),
+              max: String(MAX_ORGANIZER_PROFILE_LENGTH),
+            })}
+          </div>
+          <label style={{ ...labelStyle, marginBottom: 0 }}>
+            {adminText(locale, 'organizerContactLabel')}
+            <textarea
+              style={{ ...inputStyle, minHeight: 70, resize: 'vertical' }}
+              value={organizerContact}
+              maxLength={MAX_ORGANIZER_CONTACT_LENGTH}
+              placeholder={adminText(locale, 'organizerContactPlaceholder')}
+              onChange={(e) => setOrganizerContact(e.target.value)}
+            />
+          </label>
         </div>
       </section>
 

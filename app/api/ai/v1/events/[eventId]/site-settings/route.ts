@@ -2,7 +2,8 @@
 // AI編集: 特設サイトの表示設定の取得・更新。
 // 検証・保存は管理画面の API とまったく同じ経路
 // （lib/event-site.ts の normalize 群 → updateEvent）を通す。
-// 対象は表示設定だけ（紹介文・グルメ定義・ヒーロー画像・トップ画像・
+// 対象は表示設定だけ（紹介文・グルメ定義・主催者ページの名前／紹介文／
+ // 連絡先・ヒーロー画像・トップ画像・
 // アイコン・テーマカラー・追加事項・トップ説明ブロック）。
 // 広告・トップ掲載・料金などの設定は AI編集の対象外（管理画面だけ）。
 // AI が送る設定は「一式の置き換え」。部分だけ変えたい場合は、
@@ -29,6 +30,9 @@ import { findOrganizerByOwnerUid } from '@/lib/organizers';
 import { updateEvent, type UpdateEventInput } from '@/lib/event-store';
 import {
   normalizeGourmetDefinition,
+  normalizeOrganizerContact,
+  normalizeOrganizerName,
+  normalizeOrganizerProfile,
   normalizeHeroImageUrl,
   normalizeSiteBlocks,
   normalizeSiteChatSettings,
@@ -104,6 +108,21 @@ export async function PUT(
     next = {
       siteDescription: normalizeSiteDescription(body.siteDescription),
       gourmetDefinition: normalizeGourmetDefinition(body.gourmetDefinition),
+      // 主催者ページの項目は省略時に現在値を保持する（この項目を
+      // 知らない AI の一式置き換えで消してしまわないため。表示名・
+      // チャット・SEO と同じ扱い）。空文字を送れば未設定に戻る。
+      organizerName:
+        body.organizerName === undefined
+          ? guard.event.organizerName
+          : normalizeOrganizerName(body.organizerName),
+      organizerProfile:
+        body.organizerProfile === undefined
+          ? guard.event.organizerProfile
+          : normalizeOrganizerProfile(body.organizerProfile),
+      organizerContact:
+        body.organizerContact === undefined
+          ? guard.event.organizerContact
+          : normalizeOrganizerContact(body.organizerContact),
       heroImageUrl: normalizeHeroImageUrl(body.heroImageUrl),
       topVisual: normalizeTopVisual(body.topVisual),
       siteIconUrl: normalizeSiteIconUrl(body.siteIconUrl),

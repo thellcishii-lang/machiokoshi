@@ -81,6 +81,9 @@ import {
 } from './event';
 import {
   normalizeGourmetDefinition,
+  normalizeOrganizerContact,
+  normalizeOrganizerName,
+  normalizeOrganizerProfile,
   normalizeHeroImageUrl,
   normalizeSiteBlocks,
   normalizeSiteDescription,
@@ -281,6 +284,9 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     // 特設サイトの表示内容は作成時点では未設定（編集画面で後から設定する）
     siteDescription: '',
     gourmetDefinition: '',
+    organizerName: '',
+    organizerProfile: '',
+    organizerContact: '',
     heroImageUrl: null,
     topVisual: { mode: 'single', images: [] },
     siteIconUrl: null,
@@ -490,6 +496,9 @@ export type UpdateEventInput = Partial<
     | 'bandDisplayName'
     | 'siteDescription'
     | 'gourmetDefinition'
+    | 'organizerName'
+    | 'organizerProfile'
+    | 'organizerContact'
     | 'heroImageUrl'
     | 'topVisual'
     | 'siteIconUrl'
@@ -599,6 +608,18 @@ export async function updateEvent(
   const gourmetDefinition =
     patch.gourmetDefinition !== undefined
       ? normalizeGourmetDefinition(patch.gourmetDefinition)
+      : undefined;
+  const organizerName =
+    patch.organizerName !== undefined
+      ? normalizeOrganizerName(patch.organizerName)
+      : undefined;
+  const organizerProfile =
+    patch.organizerProfile !== undefined
+      ? normalizeOrganizerProfile(patch.organizerProfile)
+      : undefined;
+  const organizerContact =
+    patch.organizerContact !== undefined
+      ? normalizeOrganizerContact(patch.organizerContact)
       : undefined;
   const heroImageUrl =
     patch.heroImageUrl !== undefined
@@ -761,6 +782,9 @@ export async function updateEvent(
       ...(links !== undefined ? { links } : {}),
       ...(siteDescription !== undefined ? { siteDescription } : {}),
       ...(gourmetDefinition !== undefined ? { gourmetDefinition } : {}),
+      ...(organizerName !== undefined ? { organizerName } : {}),
+      ...(organizerProfile !== undefined ? { organizerProfile } : {}),
+      ...(organizerContact !== undefined ? { organizerContact } : {}),
       ...(heroImageUrl !== undefined ? { heroImageUrl } : {}),
       ...(topVisual !== undefined ? { topVisual } : {}),
       ...(siteIconUrl !== undefined ? { siteIconUrl } : {}),

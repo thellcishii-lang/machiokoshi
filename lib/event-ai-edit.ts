@@ -14,7 +14,7 @@
 //   カウンタはキーのドキュメントに持つ（実用的な簡易実装）。
 // - aiEditKeys / aiEditLogs はリセット・終了削除の対象外
 //   （電話番号を含まない台帳。SNS キューキーと同じ扱い）。
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import {
   hashQueueKey,
@@ -71,17 +71,6 @@ export function generateAiEditKeyMaterial(): AiEditKeyMaterial {
     keyId: `aikey_${randomBytes(9).toString('hex')}`,
     key: randomBytes(32).toString('base64url'),
   };
-}
-
-/**
- * キーの「検索用ハッシュ」（純粋関数）。キーだけから所属（プロジェクト・
- * 参加店）を特定する入口（/api/ai/v1/me）の検索キー。キー本体は
- * 256bit のランダム値なので、無塩の SHA-256 でも総当たりは現実的で
- * なく、検索用に使える。本照合は従来どおり scrypt（keyHash）が担い、
- * これはあくまで候補を絞るための索引（初詣の同名関数と同じ）。
- */
-export function aiEditKeyLookupHash(key: string): string {
-  return createHash('sha256').update(key, 'utf8').digest('hex');
 }
 
 export type ParseAiEditKeyLabelResult =
@@ -200,6 +189,9 @@ export function pickAiSiteSettings(source: SiteSettings): SiteSettings {
   return {
     siteDescription: source.siteDescription,
     gourmetDefinition: source.gourmetDefinition,
+    organizerName: source.organizerName,
+    organizerProfile: source.organizerProfile,
+    organizerContact: source.organizerContact,
     heroImageUrl: source.heroImageUrl,
     topVisual: source.topVisual,
     siteIconUrl: source.siteIconUrl,
@@ -233,6 +225,13 @@ export function summarizeSiteSettingsDiff(
   }
   if (before.gourmetDefinition !== after.gourmetDefinition) {
     lines.push('ご当地グルメの定義を変更しました');
+  }
+  if (
+    before.organizerName !== after.organizerName ||
+    before.organizerProfile !== after.organizerProfile ||
+    before.organizerContact !== after.organizerContact
+  ) {
+    lines.push('主催者ページの内容を変更しました');
   }
   if (!same(before.topVisual, after.topVisual)) {
     lines.push(
@@ -365,8 +364,6 @@ export async function issueAiEditKey(
   const keyHash = await hashQueueKey(material.key);
   await keysRef(db, eventId).doc(material.keyId).set({
     keyHash,
-    // キー単体から所属を引くための検索用ハッシュ（参加店キーと共通）。
-    keyLookupHash: aiEditKeyLookupHash(material.key),
     label,
     createdAt: FieldValue.serverTimestamp(),
     lastUsedAt: null,
