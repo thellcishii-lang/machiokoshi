@@ -415,7 +415,7 @@ export default function SitePagesAdminPage() {
         <AdminNav
           eventId={eventId}
           eventName={eventName}
-          current="⑧"
+          current="⑦"
           locale={locale}
         />
       }
