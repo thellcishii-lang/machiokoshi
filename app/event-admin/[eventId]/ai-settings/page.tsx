@@ -1,7 +1,7 @@
 'use client';
 
 // app/event-admin/[eventId]/ai-settings/page.tsx
-// AI設定画面。AI編集キーの発行・失効、接続ガイド、編集履歴を
+// AI連携画面。AI編集キーの発行・失効、接続ガイド、編集履歴を
 // プロジェクト設定画面から切り離してここに置く（2026-12-13、
 // 初詣のAI設定分離に合わせた）。画面の固定文は4言語辞書
 // （lib/ui-text.ts の ADMIN_TEXT）。ログイン後は共通シェル
@@ -180,7 +180,7 @@ export default function EventAiSettingsPage() {
       email={user.email}
       onLogout={() => void signOut(auth)}
       languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
-      nav={<AdminNav eventId={eventId} eventName={eventName} current="⑪" locale={locale} />}
+      nav={<AdminNav eventId={eventId} eventName={eventName} current="AI連携" locale={locale} />}
     >
       <h1 style={adminPageTitleStyle}>{adminText(locale, 'aiSettingsPageTitle')}</h1>
       <CapWarningBanner locale={locale} />

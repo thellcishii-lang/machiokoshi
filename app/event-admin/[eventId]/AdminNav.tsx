@@ -8,12 +8,22 @@
 // 現在地はどちらもバイオレットの塗りつぶしで示す（承認済みモック準拠）。
 // 構造: プロジェクト内の画面では、先頭に「プロジェクト一覧」への戻りリンク、
 // その下にプロジェクト名（見出し）、続いてプロジェクトメニュー
-// （ダッシュボード → プッシュ＋消込 → 予約配信 → クーポン管理 → レビュー管理
-// → 投稿 → 設定 → 課金 → 特設サイト編集 → チャット → 特設サイト（外部））を並べ、
+// （ダッシュボード → AI連携（番号なし） → ①プッシュ＋消込 → ②予約配信
+// → ③クーポン管理 → ④参加者画面設定 → ⑤レビュー管理 → ⑥投稿管理
+// → ⑦チャット → ⑧特設サイト編集 → 特設サイトを開く（外部）
+// → ⑨広告管理 → ⑩課金管理 → ⑪プッシュ申請）を並べる
+// （2026-12-22 石井さん指定の並び。プッシュ＋消込は指定一覧に無いため
+// 残置・要確認。特設サイトを開くは特設サイト編集の横に置く）。
 // 今どのプロジェクトの中にいるかがサイドバーで分かるようにする。
 // プロジェクトのダッシュボード（/event-admin/[eventId]）を開いた時点で
 // サイドバーがこのプロジェクトメニューに切り替わる。
-// eventId が無い場合（主催者トップ）はプロジェクト設定のみを現在地として出す。
+// eventId が無い場合（主催者トップ＝プロジェクト設定）はプロジェクト設定を
+// 現在地として出し、その下に AI連携への導線を出す。AI連携はプロジェクト
+// 単位（キーはプロジェクトごとに発行）なので、トップからは対象プロジェクトを
+// 選んで渡す必要があり、aiEvents で受け取ったプロジェクトが1つならその
+// プロジェクトの AI連携へ直行、複数ならプロジェクト名付きで1行ずつ並べて
+// 選べるようにする。プロジェクトが無い場合は AI連携の行自体を出さない。
+// （初詣の AdminNav と同じ形。2026-12-22 町おこしE2Eで左カラムに無いと指摘）
 // 上限警告バナー（CapWarningBanner）は各画面のコンテンツ側で描画する。
 import type { ReactNode } from 'react';
 import { adminText } from '@/lib/ui-text';
@@ -217,6 +227,7 @@ export function AdminNav({
   current,
   locale,
   plain = false,
+  aiEvents,
 }: {
   eventId?: string;
   /** プロジェクト内の画面で、メニューの見出しとしてそのプロジェクト名を出す。 */
@@ -225,6 +236,8 @@ export function AdminNav({
   locale: Locale;
   /** サイドバー内ではカード枠なしにする（AdminShell が指定）。 */
   plain?: boolean;
+  /** 主催者トップ（eventId なし）でのみ使う、AI連携への導線の対象プロジェクト。 */
+  aiEvents?: Array<{ id: string; name: string }>;
 }) {
   const items: Array<{
     key: string;
@@ -235,35 +248,49 @@ export function AdminNav({
   }> = eventId
     ? [
         { key: 'ダッシュボード', href: `/event-admin/${eventId}`, label: adminText(locale, 'navDashboard'), icon: dashboardIcon },
+        // AI連携は番号なしでダッシュボードの直下に置く（初詣と同じ並び）。
+        { key: 'AI連携', href: `/event-admin/${eventId}/ai-settings`, label: adminText(locale, 'navAiSettings'), icon: aiIcon },
         { key: '①', href: `/event-admin/${eventId}/push`, label: adminText(locale, 'navPush'), icon: pushIcon },
         { key: '②', href: `/event-admin/${eventId}/schedule`, label: adminText(locale, 'navSchedule'), icon: scheduleIcon },
         { key: '③', href: `/event-admin/${eventId}/coupons`, label: adminText(locale, 'navCoupons'), icon: couponsIcon },
-        { key: '④', href: `/event-admin/${eventId}/reviews`, label: adminText(locale, 'navReviews'), icon: reviewsIcon },
-        { key: '⑤', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: socialIcon },
-        { key: '⑥', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
-        // 課金は別料金オプション。ナビは常時出し、オプション OFF の
-        // 契約では課金ページ側で案内文を出す（API が 404 を返す）。
-        { key: '⑦', href: `/event-admin/${eventId}/billing`, label: adminText(locale, 'navBilling'), icon: billingIcon },
+        { key: '④', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
+        { key: '⑤', href: `/event-admin/${eventId}/reviews`, label: adminText(locale, 'navReviews'), icon: reviewsIcon },
+        { key: '⑥', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: socialIcon },
+        { key: '⑦', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: chatIcon },
         // 特設サイト編集は公開ページの表示内容（紹介文・ヒーロー画像・
-        // 追加事項）を編集する画面。下の外部リンク（公開ページそのもの）
-        // とは別物なので、並べて置く。
+        // 追加事項）を編集する画面。末尾の外部リンク（公開ページそのもの）
+        // とは別物。
         { key: '⑧', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSiteEdit'), icon: siteEditIcon },
-        { key: '⑨', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: adsIcon },
-        { key: '⑩', href: `/event-admin/${eventId}/push-requests`, label: adminText(locale, 'navPushRequests'), icon: pushIcon },
-        { key: '⑪', href: `/event-admin/${eventId}/ai-settings`, label: adminText(locale, 'navAiSettings'), icon: aiIcon },
-        { key: '⑫', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: chatIcon },
-        // 特設サイトは本家（push-taro.com）上の公開ページ。宣伝に使う
-        // URL へすぐ飛べるよう、末尾に外部リンクとして置く。
+        // 特設サイトは本家（push-taro.com）上の公開ページ。編集の横に
+        // 開くボタンを置く（初詣と同じ形）。
         {
           key: '特設',
           href: specialSiteUrl(eventId),
-          label: adminText(locale, 'navSpecialSite'),
+          label: adminText(locale, 'specialSiteOpen'),
           icon: externalIcon,
           external: true,
         },
+        { key: '⑨', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: adsIcon },
+        // 課金は別料金オプション。ナビは常時出し、オプション OFF の
+        // 契約では課金ページ側で案内文を出す（API が 404 を返す）。
+        { key: '⑩', href: `/event-admin/${eventId}/billing`, label: adminText(locale, 'navBilling'), icon: billingIcon },
+        { key: '⑪', href: `/event-admin/${eventId}/push-requests`, label: adminText(locale, 'navPushRequests'), icon: pushIcon },
       ]
     : [
         { key: '設定', href: '/event-admin', label: adminText(locale, 'navSettings'), icon: settingsIcon },
+        // AI連携はプロジェクト単位なので、トップではプロジェクト設定の
+        // 直下に対象プロジェクトへの行を出す（1つなら素の「AI連携」、
+        // 複数ならプロジェクト名付きで1行ずつ）。ラベルは AI連携画面の
+        // 見出しと同じ aiSettingsPageTitle を使う。
+        ...(aiEvents ?? []).map((ev) => ({
+          key: `AI連携:${ev.id}`,
+          href: `/event-admin/${ev.id}/ai-settings`,
+          label:
+            (aiEvents ?? []).length > 1
+              ? `${adminText(locale, 'aiSettingsPageTitle')}（${ev.name}）`
+              : adminText(locale, 'aiSettingsPageTitle'),
+          icon: aiIcon,
+        })),
       ];
   return (
     <nav style={plain ? plainNavStyle : cardNavStyle}>

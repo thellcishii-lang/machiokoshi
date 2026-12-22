@@ -718,7 +718,7 @@ export default function EventBillingAdminPage() {
       email={user.email}
       onLogout={() => void signOut(auth)}
       languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
-      nav={<AdminNav eventId={eventId} eventName={eventName} current="⑦" locale={locale} />}
+      nav={<AdminNav eventId={eventId} eventName={eventName} current="⑩" locale={locale} />}
     >
       <h1 style={adminPageTitleStyle}>{adminText(locale, 'billingPageTitle')}</h1>
       <CapWarningBanner locale={locale} />
