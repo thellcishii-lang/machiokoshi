@@ -1,7 +1,8 @@
 // app/api/events/[eventId]/site-settings/route.ts
 // 特設サイト（本家上の公開ページ）の表示内容の取得・保存（管理人本人だけ）。
 // 保存先はプロジェクトドキュメントのトップレベル項目
-// （siteDescription / gourmetDefinition / heroImageUrl / topVisual /
+// （siteDescription / gourmetDefinition / organizerName /
+ // organizerProfile / organizerContact / heroImageUrl / topVisual /
 // siteIconUrl / themeColor / siteNotes / topBlocks /
 // topPlacementEnabled / topPlacementPrice /
 // adsEnabled / adsSlots / adsPrice / couponIssuePrice / pushPrice /
@@ -15,6 +16,9 @@ import { isAdsActionAllowed, resolveAdsOptionEnabled } from '@/lib/event-ads';
 import { findOrganizerByOwnerUid } from '@/lib/organizers';
 import {
   normalizeGourmetDefinition,
+  normalizeOrganizerContact,
+  normalizeOrganizerName,
+  normalizeOrganizerProfile,
   normalizeHeroImageUrl,
   normalizeSiteBlocks,
   normalizeSiteDescription,
@@ -67,6 +71,9 @@ interface SiteSettingsResponse extends SiteSettings {
 function currentSettings(event: {
   siteDescription: string;
   gourmetDefinition: string;
+  organizerName: string;
+  organizerProfile: string;
+  organizerContact: string;
   heroImageUrl: string | null;
   topVisual: SiteSettings['topVisual'];
   siteIconUrl: string | null;
@@ -86,6 +93,9 @@ function currentSettings(event: {
   return {
     siteDescription: event.siteDescription,
     gourmetDefinition: event.gourmetDefinition,
+    organizerName: event.organizerName,
+    organizerProfile: event.organizerProfile,
+    organizerContact: event.organizerContact,
     heroImageUrl: event.heroImageUrl,
     topVisual: event.topVisual,
     siteIconUrl: event.siteIconUrl,
@@ -140,6 +150,21 @@ export async function PUT(
     settings = {
       siteDescription: normalizeSiteDescription(body.siteDescription),
       gourmetDefinition: normalizeGourmetDefinition(body.gourmetDefinition),
+      // 主催者ページの項目は省略時に現在値を保持する（この項目を
+      // 知らない古い画面の保存で消えてしまわないため。チャット・
+      // 広告項目と同じ扱い）。空文字を送れば未設定に戻る。
+      organizerName:
+        body.organizerName === undefined
+          ? guard.event.organizerName
+          : normalizeOrganizerName(body.organizerName),
+      organizerProfile:
+        body.organizerProfile === undefined
+          ? guard.event.organizerProfile
+          : normalizeOrganizerProfile(body.organizerProfile),
+      organizerContact:
+        body.organizerContact === undefined
+          ? guard.event.organizerContact
+          : normalizeOrganizerContact(body.organizerContact),
       heroImageUrl: normalizeHeroImageUrl(body.heroImageUrl),
       topVisual: normalizeTopVisual(body.topVisual),
       siteIconUrl: normalizeSiteIconUrl(body.siteIconUrl),

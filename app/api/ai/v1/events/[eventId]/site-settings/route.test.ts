@@ -37,6 +37,9 @@ const EVENT_ID = 'event-1';
 const BASE_SETTINGS: SiteSettings = {
   siteDescription: '',
   gourmetDefinition: '',
+  organizerName: '森里商店会',
+  organizerProfile: '',
+  organizerContact: '',
   heroImageUrl: null,
   topVisual: { mode: 'single', images: [] },
   siteIconUrl: null,
@@ -122,6 +125,40 @@ describe('PUT /api/ai/v1/events/[eventId]/site-settings', () => {
         keyId: 'aikey_1',
         target: 'site-settings',
         summary: body.summary,
+      }),
+    );
+  });
+
+  it('主催者ページの項目を保存でき、省略時は現在値を保持する', async () => {
+    const { organizerName, organizerProfile, organizerContact, ...rest } =
+      BASE_SETTINGS;
+    void organizerName;
+    void organizerProfile;
+    void organizerContact;
+    const omitted = await PUT(putRequest({ ...rest }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(omitted.status).toBe(200);
+    const omittedBody = await omitted.json();
+    expect(omittedBody.organizerName).toBe('森里商店会');
+
+    const response = await PUT(
+      putRequest({
+        ...BASE_SETTINGS,
+        organizerProfile: '地元のお店と一緒に活動しています。',
+        organizerContact: 'お問い合わせは各参加店まで',
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.organizerProfile).toBe('地元のお店と一緒に活動しています。');
+    expect(body.summary).toContain('主催者ページの内容を変更しました');
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        organizerName: '森里商店会',
+        organizerContact: 'お問い合わせは各参加店まで',
       }),
     );
   });

@@ -45,6 +45,9 @@ function eventWith(partial: Record<string, unknown>) {
     links: [],
     siteDescription: '紹介文',
     gourmetDefinition: '',
+    organizerName: '',
+    organizerProfile: '',
+    organizerContact: '',
     heroImageUrl: null,
     siteIconUrl: null,
     themeColor: null,
@@ -190,6 +193,47 @@ describe('GET /api/events/[eventId]/public', () => {
     });
     const unsetData = await unset.json();
     expect(unsetData.event.gourmetDefinition).toBe('');
+  });
+
+  it('organizer をトップレベルと event の中に含めて返す（主催者ページ）', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWith({
+        organizerName: '森里商店会',
+        organizerProfile: '地元のお店と一緒に活動しています。',
+        organizerContact: 'お問い合わせは各参加店まで',
+        chat: {
+          ...emptySiteChatSettings(),
+          organizerComment: 'よろしくお願いします',
+          organizerIconUrl: 'https://example.com/organizer.png',
+        },
+      }),
+    );
+    const response = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    const data = await response.json();
+    const expected = {
+      name: '森里商店会',
+      profile: '地元のお店と一緒に活動しています。',
+      contact: 'お問い合わせは各参加店まで',
+      comment: 'よろしくお願いします',
+      iconUrl: 'https://example.com/organizer.png',
+    };
+    expect(data.organizer).toEqual(expected);
+    expect(data.event.organizer).toEqual(expected);
+
+    mocks.getEvent.mockResolvedValue(eventWith({}));
+    const unset = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    const unsetData = await unset.json();
+    expect(unsetData.organizer).toEqual({
+      name: '',
+      profile: '',
+      contact: '',
+      comment: '',
+      iconUrl: null,
+    });
   });
 
   it('themeColor を event の中に含めて返す（未設定は null）', async () => {

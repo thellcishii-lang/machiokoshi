@@ -29,6 +29,9 @@ const EVENT_ID = 'event-1';
 const EVENT = {
   siteDescription: '紹介文',
   gourmetDefinition: '地元産野菜を使うこと。\n味噌ベースのルー。',
+  organizerName: '森里商店会',
+  organizerProfile: '地元のお店と一緒に活動しています。',
+  organizerContact: 'お問い合わせは各参加店まで',
   heroImageUrl: null,
   topVisual: { mode: 'scrub', images: ['https://example.com/top-1.jpg'] },
   siteIconUrl: 'https://example.com/icon.png',
@@ -104,6 +107,57 @@ describe('GET /api/events/[eventId]/site-settings', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.adsOptionEnabled).toBe(false);
+  });
+});
+
+describe('主催者ページの項目（organizerName / Profile / Contact）', () => {
+  it('GET で現在の主催者ページの項目を含めて返す', async () => {
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.organizerName).toBe('森里商店会');
+    expect(body.organizerProfile).toBe('地元のお店と一緒に活動しています。');
+    expect(body.organizerContact).toBe('お問い合わせは各参加店まで');
+  });
+
+  it('PUT で保存し、正規化して返す（往復）', async () => {
+    const response = await callPut({
+      siteDescription: '',
+      organizerName: ' 森里商店会 ',
+      organizerProfile: ' 紹介文です。\n2行目です。 ',
+      organizerContact: ' 各参加店まで ',
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.organizerName).toBe('森里商店会');
+    expect(body.organizerProfile).toBe('紹介文です。\n2行目です。');
+    expect(body.organizerContact).toBe('各参加店まで');
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        organizerName: '森里商店会',
+        organizerProfile: '紹介文です。\n2行目です。',
+        organizerContact: '各参加店まで',
+      }),
+    );
+  });
+
+  it('PUT で省略した主催者ページの項目は現在値を保持する', async () => {
+    const response = await callPut({ siteDescription: '' });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.organizerName).toBe('森里商店会');
+    expect(body.organizerProfile).toBe('地元のお店と一緒に活動しています。');
+    expect(body.organizerContact).toBe('お問い合わせは各参加店まで');
+  });
+
+  it('上限を超えた主催者名は 400 で保存しない', async () => {
+    const response = await callPut({
+      siteDescription: '',
+      organizerName: 'あ'.repeat(61),
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
   });
 });
 

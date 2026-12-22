@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_GOURMET_DEFINITION_LENGTH,
+  MAX_ORGANIZER_CONTACT_LENGTH,
+  MAX_ORGANIZER_NAME_LENGTH,
+  MAX_ORGANIZER_PROFILE_LENGTH,
   MAX_SITE_DESCRIPTION_LENGTH,
   MAX_SITE_NOTES,
   MAX_TOP_VISUAL_IMAGES,
   normalizeGourmetDefinition,
+  normalizeOrganizerContact,
+  normalizeOrganizerName,
+  normalizeOrganizerProfile,
   normalizeHeroImageUrl,
   normalizeSiteBlocks,
   normalizeSiteDescription,
@@ -14,6 +20,9 @@ import {
   normalizeThemeColor,
   normalizeTopVisual,
   parseGourmetDefinition,
+  parseOrganizerContact,
+  parseOrganizerName,
+  parseOrganizerProfile,
   parseHeroImageUrl,
   parseSiteIconUrl,
   parseSiteBlocks,
@@ -225,11 +234,73 @@ describe('normalizeThemeColor / parseThemeColor', () => {
   });
 });
 
+describe('normalizeOrganizerName / Profile / Contact（主催者ページ）', () => {
+  it('名前は1行に潰し、前後の空白を落とす', () => {
+    expect(normalizeOrganizerName('  森里\n商店会  ')).toBe('森里 商店会');
+    expect(parseOrganizerName(' 森里\n商店会 ')).toBe('森里 商店会');
+  });
+
+  it('紹介文と連絡先は改行を保持し、前後の空白だけ落とす', () => {
+    expect(normalizeOrganizerProfile('  1行目\n2行目  ')).toBe('1行目\n2行目');
+    expect(normalizeOrganizerContact('  各参加店まで\nお願いします  ')).toBe(
+      '各参加店まで\nお願いします',
+    );
+  });
+
+  it('未指定・空白のみは空文字', () => {
+    for (const normalize of [
+      normalizeOrganizerName,
+      normalizeOrganizerProfile,
+      normalizeOrganizerContact,
+    ]) {
+      expect(normalize(undefined)).toBe('');
+      expect(normalize(null)).toBe('');
+      expect(normalize('   ')).toBe('');
+    }
+  });
+
+  it('上限は通り、超過は保存時に例外・読み取り時は切り詰める', () => {
+    expect(
+      normalizeOrganizerName('あ'.repeat(MAX_ORGANIZER_NAME_LENGTH)),
+    ).toHaveLength(MAX_ORGANIZER_NAME_LENGTH);
+    expect(() =>
+      normalizeOrganizerName('あ'.repeat(MAX_ORGANIZER_NAME_LENGTH + 1)),
+    ).toThrow();
+    expect(
+      parseOrganizerName('あ'.repeat(MAX_ORGANIZER_NAME_LENGTH + 10)),
+    ).toHaveLength(MAX_ORGANIZER_NAME_LENGTH);
+    expect(() =>
+      normalizeOrganizerProfile('あ'.repeat(MAX_ORGANIZER_PROFILE_LENGTH + 1)),
+    ).toThrow();
+    expect(
+      parseOrganizerProfile('あ'.repeat(MAX_ORGANIZER_PROFILE_LENGTH + 10)),
+    ).toHaveLength(MAX_ORGANIZER_PROFILE_LENGTH);
+    expect(() =>
+      normalizeOrganizerContact('あ'.repeat(MAX_ORGANIZER_CONTACT_LENGTH + 1)),
+    ).toThrow();
+    expect(
+      parseOrganizerContact('あ'.repeat(MAX_ORGANIZER_CONTACT_LENGTH + 10)),
+    ).toHaveLength(MAX_ORGANIZER_CONTACT_LENGTH);
+  });
+
+  it('文字列でないものは保存時に例外・読み取り時は空文字', () => {
+    expect(() => normalizeOrganizerName(42)).toThrow();
+    expect(() => normalizeOrganizerProfile(['x'])).toThrow();
+    expect(() => normalizeOrganizerContact({})).toThrow();
+    expect(parseOrganizerName(42)).toBe('');
+    expect(parseOrganizerProfile(null)).toBe('');
+    expect(parseOrganizerContact(undefined)).toBe('');
+  });
+});
+
 describe('parseSiteSettings', () => {
   it('falls back to defaults when fields are absent (pre-feature projects)', () => {
     expect(parseSiteSettings(undefined)).toEqual({
       siteDescription: '',
       gourmetDefinition: '',
+      organizerName: '',
+      organizerProfile: '',
+      organizerContact: '',
       heroImageUrl: null,
       topVisual: { mode: 'single', images: [] },
       siteIconUrl: null,
@@ -241,6 +312,9 @@ describe('parseSiteSettings', () => {
     expect(parseSiteSettings({})).toEqual({
       siteDescription: '',
       gourmetDefinition: '',
+      organizerName: '',
+      organizerProfile: '',
+      organizerContact: '',
       heroImageUrl: null,
       topVisual: { mode: 'single', images: [] },
       siteIconUrl: null,
@@ -256,6 +330,9 @@ describe('parseSiteSettings', () => {
       parseSiteSettings({
         siteDescription: '紹介文',
         gourmetDefinition: '地元産野菜を使うこと。\n味噌ベースのルー。',
+        organizerName: ' 森里商店会 ',
+        organizerProfile: '地元のお店と一緒に活動しています。\nよろしくお願いします。',
+        organizerContact: 'お問い合わせは各参加店まで',
         heroImageUrl: 'https://example.com/hero.jpg',
         topVisual: {
           mode: 'scrub',
@@ -269,6 +346,9 @@ describe('parseSiteSettings', () => {
     ).toEqual({
       siteDescription: '紹介文',
       gourmetDefinition: '地元産野菜を使うこと。\n味噌ベースのルー。',
+      organizerName: '森里商店会',
+      organizerProfile: '地元のお店と一緒に活動しています。\nよろしくお願いします。',
+      organizerContact: 'お問い合わせは各参加店まで',
       heroImageUrl: 'https://example.com/hero.jpg',
       topVisual: {
         mode: 'scrub',
