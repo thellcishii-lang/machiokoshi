@@ -41,8 +41,8 @@ type Props = {
   mode: 'registered' | 'unregistered';
   /** 主色（プロジェクトのテーマ色。CSS 変数文字列も可） */
   accent?: string;
-  /** 共通ポータルの入口URL（呼び出し側が登録状態確認で受け取った分。無ければカード側の取得分を使う） */
-  portalUrl?: string | null;
+  /** 本人キー付き共通ポータル入口URL（呼び出し側が登録状態確認で受け取った分。無ければカード側の取得分を使う） */
+  portalSessionUrl?: string | null;
 };
 
 type LinkState = 'loading' | 'off' | 'on';
@@ -94,7 +94,7 @@ const ghostButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT, portalUrl }: Props) {
+export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT, portalSessionUrl: portalSessionUrlProp }: Props) {
   const t = (key: Parameters<typeof uiText>[1], values?: Record<string, string>) =>
     uiText(locale, key, values);
 
@@ -323,6 +323,32 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
     if (recovered) window.location.reload();
   };
 
+  const [portalError, setPortalError] = useState('');
+  const portalEntryUrl = portalSessionUrlProp ?? portalSessionUrl;
+
+  // 本人キー付き入口が分かるまでは素のポータル URL を出さない。キー無しで
+  // 開くと本家はクッキーが無い場合に別の共通会員を作ってしまうため、
+  // 押された時点で取り直してからキー付き入口へ遷移する。取り直せない
+  // 場合は遷移せず、エラーを出す。
+  const handlePortalOpen = (clickEvent: React.MouseEvent<HTMLAnchorElement>) => {
+    if (portalEntryUrl) return; // キー付き入口への通常の遷移
+    clickEvent.preventDefault();
+    void (async () => {
+      try {
+        const data = await callApi('/api/authenticator/status');
+        const url =
+          typeof data.portalSessionUrl === 'string' && data.portalSessionUrl
+            ? data.portalSessionUrl
+            : null;
+        if (!url) throw new Error(t('authGenericError'));
+        setPortalSessionUrl(url);
+        window.location.href = url;
+      } catch (err: any) {
+        setPortalError(err?.message || t('authGenericError'));
+      }
+    })();
+  };
+
   const isOn = linkState === 'on';
   // ポータルで連携済みで、この製品自身の連携が無い人（連携手順は出さない）
   const portalOnly = portalCovered && linkState === 'off';
@@ -492,7 +518,8 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
           共通ポータルの説明を開ける。 */}
       <div style={{ marginTop: 14 }}>
         <a
-          href={portalUrl ?? portalSessionUrl ?? '/portal'}
+          href={portalEntryUrl ?? '#'}
+          onClick={handlePortalOpen}
           style={{
             ...primaryButtonStyle,
             backgroundColor: accent,
@@ -504,6 +531,11 @@ export function VisitorAuthenticatorLink({ locale, mode, accent = DEFAULT_ACCENT
         >
           {t('authPortalOpenButton')}
         </a>
+        {portalError && (
+          <p style={{ fontSize: 12, color: '#dc2626', fontWeight: 700, margin: '8px 0 0', textAlign: 'center' }}>
+            {portalError}
+          </p>
+        )}
         <button
           type="button"
           onClick={() => setPortalAboutOpen((open) => !open)}

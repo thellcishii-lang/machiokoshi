@@ -9,8 +9,12 @@
 // 「登録済み」を意味する（リセットやラウンドでの絞り込みは無い）。
 //
 // ついでに2つ返す・行う:
-// - portalUrl: 連携ボタンの飛び先（共通ポータルのセッション発行 URL。
-//   本人キーを含むため、このルートで組み立てて画面へ渡す）。
+// - portalSessionUrl: 連携ボタンと「マイポータルに戻る」導線の飛び先
+//   （共通ポータルのセッション発行 URL。本人キーを含むため、この
+//   ルートで組み立てて画面へ渡す）。link_key はタイル同期と同じ
+//   本人キー（memberIdFromRequest: SMS は電話番号ハッシュ、端末認証は
+//   別名解決済みの端末キー）にすること。素の入口や別キーで開くと、
+//   クッキーが見えない開き方で別の共通会員が作られてしまう。
 // - 登録済みなら、共通ポータルへタイルのバッジ数を同期する
 //   （プロジェクトトップを開いたタイミングの最新化。送信は変化時のみで、
 //   共有シークレット未設定の間は無動作。lib/portal-link.ts）。
@@ -75,6 +79,6 @@ export async function GET(
   return NextResponse.json({
     registered,
     pushEnabled,
-    portalUrl: buildUnifiedPortalSessionUrl(memberId),
+    portalSessionUrl: buildUnifiedPortalSessionUrl(memberId),
   });
 }

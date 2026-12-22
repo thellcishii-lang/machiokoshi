@@ -50,10 +50,9 @@ import type { GachaView } from '@/lib/event-gacha';
 import { useEventHomeIcon } from '@/components/EventHomeIcon';
 import { resolveBandDisplayName } from '@/lib/event';
 
-// 共通ポータルの画面そのもの（マイポータルに戻る導線の飛び先）。
-// lib/portal-link.ts の PORTAL_HOME_URL と同じ値（あちらはサーバー
-// 専用のため、クライアント画面ではここに持つ）。
-const PORTAL_HOME_URL = 'https://push-taro.com/portal';
+// 共通ポータルへの入口は本人キー付きセッション発行 URL のみを使う。
+// 素の入口（キー無し）で開くと、クッキーが見えない開き方では本家が
+// 別の共通会員を作ってしまうため、ここに素の URL は持たない。
 import {
   buildVisitorTiles,
   toggleTileSection,
@@ -1005,9 +1004,11 @@ export default function EventVisitorPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
   const [event, setEvent] = useState<PublicEvent | null>(null);
-  // 連携ボタンの飛び先（共通ポータルのセッション発行 URL）。登録状態の
-  // 確認レスポンスで受け取る。届くまでは従来のアプリ内ポータルへ進む。
-  const [portalUrl, setPortalUrl] = useState<string | null>(null);
+  // 連携ボタンと「マイポータルに戻る」導線の飛び先（本人キー付きの
+  // 共通ポータルセッション発行 URL）。登録状態の確認レスポンスで
+  // 受け取る。届くまでは素の入口を出さず、押された時点で取り直す。
+  const [portalSessionUrl, setPortalSessionUrl] = useState<string | null>(null);
+  const [portalReturnError, setPortalReturnError] = useState('');
   // 共通ポータルのタイルから開かれたか（「マイポータルに戻る」導線と
   // 通知案内の出し分けに使う。セッション中は保持する）
   const [fromPortal, setFromPortal] = useState(false);
@@ -1266,8 +1267,8 @@ export default function EventVisitorPage() {
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
         // 連携ボタンの飛び先（共通ポータル）は登録の有無によらず受け取る
-        if (typeof data.portalUrl === 'string' && data.portalUrl) {
-          setPortalUrl(data.portalUrl);
+        if (typeof data.portalSessionUrl === 'string' && data.portalSessionUrl) {
+          setPortalSessionUrl(data.portalSessionUrl);
         }
         if (data.registered !== true) return;
         // 通知の有効表示は本人の実際の購読で出す。本人が通知をオフに
@@ -1384,6 +1385,43 @@ export default function EventVisitorPage() {
       } catch {
         // 付け替えに失敗しても画面の切替は止めない（次回登録時に反映される）
       }
+    }
+  };
+
+  // 共通ポータルへの入口（「マイポータルに戻る」導線）: 本人キー付き
+  // URL がまだ手元に無い場合は、押された時点でサーバーから取り直して
+  // から遷移する。eventId を渡し、タイル同期と同じ本人キー（SMS は
+  // 電話番号ハッシュ、端末認証は別名解決済みの端末キー）で link_key を
+  // 作らせる。本人キーを付けられない場合は遷移せず、エラーを出す
+  // （素の入口で開くと別の共通会員が作られてしまうため）。
+  const handlePortalReturnClick = async (
+    clickEvent: { preventDefault: () => void },
+  ) => {
+    if (portalSessionUrl) return; // キー付き入口への通常の遷移
+    clickEvent.preventDefault();
+    if (!user) {
+      setPortalReturnError(uiText(locale, 'authGenericError'));
+      return;
+    }
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/portal/link-url', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ eventId }),
+      });
+      const data = res.ok ? await res.json().catch(() => ({})) : {};
+      if (typeof data.url === 'string' && data.url) {
+        setPortalSessionUrl(data.url);
+        window.location.href = data.url;
+        return;
+      }
+      setPortalReturnError(uiText(locale, 'authGenericError'));
+    } catch {
+      setPortalReturnError(uiText(locale, 'authGenericError'));
     }
   };
 
@@ -2103,8 +2141,10 @@ export default function EventVisitorPage() {
       {/* 共通ポータルのタイルから開いたときだけ、マイポータルへの
           戻り導線を出す（直接開いた人には出さない） */}
       {fromPortal && (
+        <>
         <a
-          href={PORTAL_HOME_URL}
+          href={portalSessionUrl ?? '#'}
+          onClick={handlePortalReturnClick}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -2122,6 +2162,12 @@ export default function EventVisitorPage() {
         >
           ‹ {uiText(locale, 'portalReturn')}
         </a>
+        {portalReturnError && (
+          <p style={{ fontSize: 12, color: '#dc2626', fontWeight: 700, margin: '6px 0 0' }}>
+            {portalReturnError}
+          </p>
+        )}
+        </>
       )}
 
       {/* 帯: 主行はお客さんトップの表示名（管理人設定。未設定なら
@@ -2276,7 +2322,7 @@ export default function EventVisitorPage() {
             locale={locale}
             mode={phase === 'done' ? 'registered' : 'unregistered'}
             accent={VIOLET}
-            portalUrl={portalUrl}
+            portalSessionUrl={portalSessionUrl}
           />
         </div>
       )}
