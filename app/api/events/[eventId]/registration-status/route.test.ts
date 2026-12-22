@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   subscriberDoc: vi.fn(),
   subscriberGet: vi.fn(),
   isPortalEventMuted: vi.fn(),
+  aliasGet: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({
@@ -22,10 +23,12 @@ vi.mock('@/lib/firebase-admin', () => ({
   getAdminAccessToken: vi.fn(async () => 'access-token'),
   db: {
     collection: () => ({
-      doc: () => ({
+      doc: (id: string) => ({
         collection: () => ({
           doc: mocks.subscriberDoc,
         }),
+        // memberUidAliases/{端末キー} の別名引き（getMemberAlias）
+        get: () => mocks.aliasGet(id),
       }),
     }),
   },
@@ -41,7 +44,7 @@ vi.mock('@/lib/portal', () => ({
 }));
 
 import { GET } from './route';
-import { memberIdForDevice } from '@/lib/event-coupon';
+import { memberIdForDevice, memberIdForPhone } from '@/lib/event-coupon';
 import { buildUnifiedPortalSessionUrl } from '@/lib/portal-link';
 
 const EVENT_ID = 'event-1';
@@ -75,6 +78,7 @@ beforeEach(() => {
     data: () => ({ fcmToken: 'token-1', fcmTokens: ['token-1'], lang: 'ja' }),
   });
   mocks.isPortalEventMuted.mockResolvedValue(false);
+  mocks.aliasGet.mockResolvedValue({ exists: false, data: () => undefined });
 });
 
 describe('GET /api/events/[eventId]/registration-status', () => {
@@ -85,7 +89,7 @@ describe('GET /api/events/[eventId]/registration-status', () => {
     expect(await response.json()).toEqual({
       registered: true,
       pushEnabled: true,
-      portalUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
+      portalSessionUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
     });
     // 本人キーは登録時と同じ導出（端末 uid のハッシュ）で引く
     expect(mocks.subscriberDoc).toHaveBeenCalledWith(memberIdForDevice(DEVICE_UID));
@@ -98,8 +102,36 @@ describe('GET /api/events/[eventId]/registration-status', () => {
     expect(await response.json()).toEqual({
       registered: false,
       pushEnabled: false,
-      portalUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
+      portalSessionUrl: buildUnifiedPortalSessionUrl(memberIdForDevice(DEVICE_UID)),
     });
+  });
+
+  it('別名が付いた端末では、別名解決済みのキーで入口 URL を作る（タイル同期と同じキー）', async () => {
+    const baseMemberId = memberIdForDevice(DEVICE_UID);
+    mocks.aliasGet.mockImplementation(async (id: string) =>
+      id === baseMemberId
+        ? { exists: true, data: () => ({ memberId: 'alias-resolved-1' }) }
+        : { exists: false, data: () => undefined },
+    );
+    const response = await callGet('token');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.portalSessionUrl).toBe(
+      buildUnifiedPortalSessionUrl('alias-resolved-1'),
+    );
+    expect(mocks.subscriberDoc).toHaveBeenCalledWith('alias-resolved-1');
+  });
+
+  it('SMS 認証では電話番号ハッシュで入口 URL を作る（タイル同期と同じキー）', async () => {
+    mocks.findOrganizerByOwnerUid.mockResolvedValue({ smsAuthEnabled: true });
+    mocks.verifyIdToken.mockResolvedValue({ phone_number: PHONE });
+    const response = await callGet('token');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.portalSessionUrl).toBe(
+      buildUnifiedPortalSessionUrl(memberIdForPhone(PHONE)),
+    );
+    expect(mocks.subscriberDoc).toHaveBeenCalledWith(memberIdForPhone(PHONE));
   });
 
   it('通知オフ済みは registered: true のまま pushEnabled: false', async () => {

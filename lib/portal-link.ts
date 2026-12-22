@@ -37,8 +37,9 @@ export const PORTAL_LINK_API_URL = 'https://push-taro.com/api/portal/link';
 export const PORTAL_NOTIFY_API_URL = 'https://push-taro.com/api/portal/notify';
 /** 本家のセッション発行（連携ボタンの飛び先） */
 export const PORTAL_SESSION_URL = 'https://push-taro.com/api/portal/session';
-/** 共通ポータルの画面そのもの（マイポータルに戻る導線の飛び先） */
-export const PORTAL_HOME_URL = 'https://push-taro.com/portal';
+// 共通ポータルの画面そのもの（キー無しの素の入口）への定数は置かない。
+// 素の入口で開くと、クッキーが見えない開き方では本家が別の共通会員を
+// 作ってしまうため、入口は必ず本人キー付きセッション発行 URL にする。
 /** 共有シークレットを入れる環境変数名 */
 export const PORTAL_LINK_SECRET_ENV_NAME = 'PORTAL_LINK_SECRET';
 /** 送信済みタイルの控え（バッジ再送の判定用） */
