@@ -14,6 +14,7 @@ import { cloneElement, isValidElement, useState, type ReactElement, type ReactNo
 import { adminText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
 import { ADMIN_VIOLET, AdminBrandBar, AdminBrandMark } from './AdminBrand';
+import { HelpChatWidget } from './HelpChatWidget';
 
 const sidebarLinkRowStyle: React.CSSProperties = {
   display: 'flex',
@@ -286,6 +287,9 @@ export function AdminShell({
       <main className="admin-shell__main">
         <div className="admin-shell__content">{children}</div>
       </main>
+
+      {/* ヘルプチャット（右下ボタン→右下パネル）。全管理画面共通。 */}
+      <HelpChatWidget />
     </div>
   );
 }
