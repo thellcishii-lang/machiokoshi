@@ -53,11 +53,11 @@ function setGuard(
   });
 }
 
-function callPost() {
+function callPost(body: Record<string, unknown> = { title: 'クーポン1' }) {
   return POST(
     new Request(`http://localhost/api/events/${EVENT_ID}/shop-coupons`, {
       method: 'POST',
-      body: JSON.stringify({ title: 'クーポン1' }),
+      body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json' },
     }),
     { params: Promise.resolve({ eventId: EVENT_ID }) },
@@ -85,6 +85,18 @@ describe('POST（投稿）', () => {
     expect(mocks.createCoupon).toHaveBeenCalledWith(
       EVENT_ID,
       expect.objectContaining({ issuedBy: 'shop', approvalStatus: 'pending' }),
+    );
+  });
+
+  it('imageUrl を付けて投稿できる', async () => {
+    const res = await callPost({
+      title: 'クーポン1',
+      imageUrl: 'https://example.com/apple.jpg',
+    });
+    expect(res.status).toBe(201);
+    expect(mocks.createCoupon).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({ imageUrl: 'https://example.com/apple.jpg' }),
     );
   });
 

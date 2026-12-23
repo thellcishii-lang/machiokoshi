@@ -85,9 +85,27 @@ describe('PATCH（編集）', () => {
       title: '新しい題',
       description: undefined,
       keywords: undefined,
+      imageUrl: undefined,
     });
     const body = await res.json();
     expect(body.coupon.approvalStatus).toBe('approved');
+  });
+
+  it('imageUrl だけの編集で画像を設定・取り外しできる', async () => {
+    const res = await callPatch({ imageUrl: 'https://example.com/new.jpg' });
+    expect(res.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: 'https://example.com/new.jpg' }),
+    );
+    const cleared = await callPatch({ imageUrl: null });
+    expect(cleared.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenLastCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: null }),
+    );
   });
 
   it('他店のクーポンは 404 で編集できない', async () => {

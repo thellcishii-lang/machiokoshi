@@ -1,6 +1,7 @@
 // app/api/ai/v1/events/[eventId]/coupons/[couponId]/route.test.ts
-// AI編集のクーポン削除: 取得記録があるクーポンは 409、無ければ削除できて
-// 変更ログが残ることを検証する。
+// AI編集のクーポン削除と編集: 取得記録があるクーポンは 409、無ければ
+// 削除できて変更ログが残ること、編集で imageUrl を updateCoupon に
+// 渡すこと（null で取り外し・省略で変更なし）を検証する。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -24,10 +25,24 @@ vi.mock('@/lib/event-ai-edit', () => ({
   recordAiEditLog: mocks.recordAiEditLog,
 }));
 
-import { DELETE } from './route';
+import { DELETE, PUT } from './route';
 
 const EVENT_ID = 'event-1';
 const COUPON_ID = 'coupon-1';
+
+function callPut(body: Record<string, unknown>) {
+  return PUT(
+    new Request(
+      `http://localhost/api/ai/v1/events/${EVENT_ID}/coupons/${COUPON_ID}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+    { params: Promise.resolve({ eventId: EVENT_ID, couponId: COUPON_ID }) },
+  );
+}
 
 function callDelete() {
   return DELETE(
@@ -82,5 +97,58 @@ describe('DELETE（クーポン削除）', () => {
     mocks.deleteCoupon.mockResolvedValue({ ok: false, reason: 'not-found' });
     const res = await callDelete();
     expect(res.status).toBe(404);
+  });
+});
+
+describe('PUT（クーポン編集）', () => {
+  beforeEach(() => {
+    mocks.getCoupon.mockResolvedValue({
+      id: COUPON_ID,
+      exhibitorName: '店A',
+      title: 'クーポン1',
+      imageUrl: null,
+    });
+    mocks.updateCoupon.mockImplementation(
+      async (
+        _eventId: string,
+        _couponId: string,
+        input: { imageUrl?: string | null },
+      ) => ({
+        id: COUPON_ID,
+        exhibitorName: '店A',
+        title: 'クーポン1',
+        active: true,
+        imageUrl: input.imageUrl !== undefined ? input.imageUrl : null,
+      }),
+    );
+  });
+
+  it('imageUrl を updateCoupon に渡し、変更後のクーポンを返す', async () => {
+    const res = await callPut({ imageUrl: 'https://example.com/new.jpg' });
+    expect(res.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: 'https://example.com/new.jpg' }),
+    );
+    const body = await res.json();
+    expect(body.coupon.imageUrl).toBe('https://example.com/new.jpg');
+  });
+
+  it('imageUrl: null で画像を外し、省略したら変更しない', async () => {
+    const cleared = await callPut({ imageUrl: null });
+    expect(cleared.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenLastCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: null }),
+    );
+    const omitted = await callPut({ title: '新しい題' });
+    expect(omitted.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenLastCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: undefined }),
+    );
   });
 });

@@ -198,6 +198,8 @@ export interface EventCoupon {
   descriptionI18n: Partial<Record<Locale, string>>;
   keywords: string[];
   active: boolean;
+  /** クーポン画像（URL）。未設定（旧ドキュメント含む）は null。 */
+  imageUrl: string | null;
   /** 発行元。旧ドキュメント（項目なし）は 'admin' として扱う */
   issuedBy: CouponIssuedBy;
   /**
@@ -628,6 +630,69 @@ export async function setExhibitorCouponPaid(
 
 // ─── クーポン ───
 
+/**
+ * クーポン画像URLの入力を検証する（純粋関数・テスト対象）。
+ * 初詣の normalizeCouponImageUrl と同じ作法: URL 貼り付けのみで
+ * https 必須。空は「画像なし」（null）に正規化する。アップロードで
+ * 得た URL も https なので、そのまま通る。
+ */
+export function normalizeCouponImageUrl(input: unknown): string | null {
+  if (typeof input !== 'string' || !input.trim()) return null;
+  const url = input.trim();
+  if (!url.startsWith('https://')) {
+    throw new Error(
+      'クーポン画像のURLは https:// で始まるものを入力してください',
+    );
+  }
+  return url;
+}
+
+/** クーポン画像1枚の上限サイズ（投稿写真と同じ 5MB）。 */
+export const COUPON_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** 受け付けるクーポン画像の Content-Type と拡張子の対応。 */
+export const COUPON_PHOTO_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+export type CouponPhotoValidation =
+  | { ok: true; extension: string }
+  | { ok: false; error: string };
+
+/**
+ * クーポン画像の検証（純粋関数）。初詣の validateCouponPhoto と同形。
+ * jpg/png/webp のみ、1枚5MBまで。アップロード API が保存前に呼ぶ。
+ */
+export function validateCouponPhoto(input: {
+  contentType: string;
+  size: number;
+}): CouponPhotoValidation {
+  const extension = COUPON_PHOTO_EXTENSIONS[input.contentType];
+  if (!extension) {
+    return {
+      ok: false,
+      error: '画像は JPEG / PNG / WebP のいずれかでアップロードしてください',
+    };
+  }
+  if (!Number.isFinite(input.size) || input.size <= 0) {
+    return { ok: false, error: '画像ファイルが空です' };
+  }
+  if (input.size > COUPON_PHOTO_MAX_BYTES) {
+    return { ok: false, error: '画像は1枚5MBまでです' };
+  }
+  return { ok: true, extension };
+}
+
+/** クーポン画像の保存先パス（投稿写真の social-photos と同じ並び）。 */
+export function couponPhotoStoragePath(
+  eventId: string,
+  fileName: string,
+): string {
+  return `events/${eventId}/coupon-photos/${fileName}`;
+}
+
 /** クーポン上限に達しているか（上限はイベント設定の契約枠）。 */
 export function isCouponCapReached(couponCount: number, couponCap: number): boolean {
   return couponCount >= couponCap;
@@ -640,6 +705,8 @@ export async function createCoupon(
     title: string;
     description?: string;
     keywords?: string[];
+    /** クーポン画像URL（https 必須・検証あり）。未指定は画像なし。 */
+    imageUrl?: string | null;
     /**
      * 発行元。未指定は 'admin'（管理人発行: 従来どおり無料・即時・有効）。
      * 'shop'（参加店発行）で発行手数料が有料のときは paymentPending: true を
@@ -693,6 +760,7 @@ export async function createCoupon(
     titleI18n,
     descriptionI18n,
     keywords: (input.keywords ?? []).map((k) => k.trim()).filter(Boolean),
+    imageUrl: normalizeCouponImageUrl(input.imageUrl),
     // 公開は承認・手数料の支払い・クーポン可（方式「課金」の参加店発行）が
     // すべて揃ったときだけ（isCouponPublished が正本）
     active: isCouponPublished(
@@ -721,6 +789,10 @@ function mapCoupon(id: string, data: Record<string, unknown>): EventCoupon {
     descriptionI18n: parseLocalizedTexts(data.descriptionI18n),
     keywords: Array.isArray(data.keywords) ? (data.keywords as string[]) : [],
     active: data.active !== false,
+    imageUrl:
+      typeof data.imageUrl === 'string' && data.imageUrl
+        ? data.imageUrl
+        : null,
     issuedBy: parseCouponIssuedBy(data.issuedBy),
     paymentPending: data.paymentPending === true,
     feeAmount: typeof data.feeAmount === 'number' ? data.feeAmount : null,
@@ -748,6 +820,11 @@ export interface UpdateCouponInput {
   keywords?: string[];
   /** 公開するかどうか（active フラグ）。 */
   active?: boolean;
+  /**
+   * クーポン画像URL。undefined は変更しない、null は画像を外す、
+   * 文字列はその URL に差し替える（https 必須・検証あり）。
+   */
+  imageUrl?: string | null;
 }
 
 /**
@@ -779,6 +856,10 @@ export async function updateCoupon(
     input.keywords !== undefined
       ? input.keywords.map((k) => k.trim()).filter(Boolean)
       : existing.keywords;
+  const imageUrl =
+    input.imageUrl !== undefined
+      ? normalizeCouponImageUrl(input.imageUrl)
+      : existing.imageUrl;
   // 公開条件を満たさないクーポンは、active: true を渡されても公開しない
   // （承認・入金確認は管理人の操作でしか解消できない）。
   const [event, exhibitor] = await Promise.all([
@@ -812,6 +893,7 @@ export async function updateCoupon(
     descriptionI18n,
     keywords,
     active,
+    imageUrl,
   };
   await couponsRef(eventId)
     .doc(couponId)
@@ -822,6 +904,7 @@ export async function updateCoupon(
       descriptionI18n,
       keywords,
       active,
+      imageUrl,
     });
   return updated;
 }
@@ -978,6 +1061,8 @@ export interface MemberClaimView {
   title: string;
   exhibitorName: string;
   status: 'claimed' | 'redeemed';
+  /** クーポン画像（削除済み・未設定は null）。 */
+  imageUrl: string | null;
 }
 
 /** 来場者本人の取得済みクーポン一覧（クーポン情報を付けて返す）。
@@ -1008,6 +1093,7 @@ export async function listClaimsByMember(
           : '（削除されたクーポン）',
       exhibitorName: coupon?.exhibitorName ?? '',
       status: data.status === 'redeemed' ? 'redeemed' : 'claimed',
+      imageUrl: coupon?.imageUrl ?? null,
     });
   }
   return views;

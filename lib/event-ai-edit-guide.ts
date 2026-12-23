@@ -231,3 +231,36 @@ export function buildAiConnectionMessage(input: {
     '進め方や内容でわからないことがあれば、私に聞いてください。',
   ].join('\n');
 }
+
+/**
+ * 参加店・協賛が自分の AI に一度だけ渡す「接続メッセージ」を
+ * 組み立てる（純粋関数）。初詣の buildExhibitorAiConnectionMessage と
+ * 同じ作法で、発見入口（/api/ai/v1/me）とガイドURLとキーを1つの文に
+ * まとめる。キーは発行直後だけ差し込める。
+ * （components/ExhibitorAiKeySection が import するが町おこし側に
+ * 無く、tsc/build が落ちていたため移植した。）
+ */
+export function buildExhibitorAiConnectionMessage(input: {
+  origin: string;
+  kind: 'shop' | 'advertiser';
+  key: string | null;
+}): string {
+  const root = input.origin.replace(/\/+$/, '');
+  const guideUrl = `${root}/ai-edit-guide`;
+  const meUrl = `${root}/api/ai/v1/me`;
+  const keyPart = input.key ?? '＜自分の画面で発行したキー＞';
+  const role = input.kind === 'advertiser' ? '広告' : 'お店';
+  return [
+    `私の${role}（Push-taro 町おこし）のページ編集をお願いします。`,
+    '',
+    'まず、次の「AI編集 接続ガイド」を読んでください。ガイドの後半に「参加店・協賛の自分専用キーで接続した AI へ」という章があるので、その章の接続方法とルールを把握してください。',
+    guideUrl,
+    '',
+    '接続に使う情報は次のとおりです。',
+    `- 最初のアクセス先: ${meUrl}`,
+    `- 自分専用キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
+    '',
+    'ガイドを読んだら、まず最初のアクセス先（GET）で私のお店・会社の情報を確認してください。',
+    'このキーでできるのは、私のお店・会社の情報の編集だけです。進め方や内容でわからないことがあれば、私に聞いてください。',
+  ].join('\n');
+}

@@ -101,6 +101,7 @@ export default function ShopPage() {
               id: coupon.id,
               title: coupon.title,
               description: coupon.description,
+              imageUrl: coupon.imageUrl ?? null,
             }));
           if (active) setCoupons(mine);
         }

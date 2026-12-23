@@ -1,6 +1,6 @@
 // app/api/events/[eventId]/shop-coupons/[couponId]/route.ts
 // 参加店向け: 自店クーポンの編集と削除。
-// - 編集はタイトル・説明・キーワードだけ（公開・承認・支払いの状態は
+// - 編集はタイトル・説明・キーワード・画像だけ（公開・承認・支払いの状態は
 //   変えられない。承認済みクーポンを編集しても承認待ちには戻らない）。
 // - 削除はお客さんの取得記録があるクーポンではできない（409）。
 // 他店のクーポンは存在自体を見せない（404）。協賛アカウントは使えない。
@@ -71,6 +71,10 @@ export async function PATCH(
       keywords: Array.isArray(body.keywords)
         ? body.keywords.filter((k): k is string => typeof k === 'string')
         : undefined,
+      imageUrl:
+        typeof body.imageUrl === 'string' || body.imageUrl === null
+          ? (body.imageUrl as string | null)
+          : undefined,
     });
     if (!coupon) {
       return NextResponse.json(
