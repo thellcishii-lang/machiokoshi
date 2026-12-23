@@ -15,6 +15,10 @@
 // - siteIconUrl: ヘッダーに表示する正方形アイコンの公開URL（未設定は null）
 // - themeColor: 特設サイトのテーマカラー（#RRGGBB。未設定は null で、
 //   表示側の既定色になる）
+// - colors: 特設サイトのエリア別の色（ベースカラーのみ。未設定は null で
+//   全エリア既定の見た目。変更は AI連携からのみ想定）
+// - colorRequest: 管理画面のカラーホイールで選んだ色を連携中の AI へ
+//   伝える伝言（最新の1件。未送信は null）
 // - siteNotes: 追加事項（タイトル＋本文の組、最大5件）
 // - topBlocks: トップの説明エリアに出すブロック列（本文・見出し＋本文・
 //   画像・本文＋画像・画像3枚・リンク。初詣・スタンプラリーの特設サイトと
@@ -88,6 +92,48 @@ export interface SitePage {
   updatedAt: string;
 }
 
+/**
+ * 特設サイトのエリア別の色（ベースカラーのみ、#RRGGBB）。
+ * 色はエリアごとに1つのベースカラーだけを持ち、文字色やボタンの
+ * 濃淡は表示側（本家）がベースカラーから調和するよう自動で計算する
+ * （テーマカラーから accent を導出するのと同じ考え方）。
+ * 各キーが null のエリアは既定の見た目になり、colors 自体が
+ * null なら全エリアが既定の見た目になる。
+ */
+export interface SiteColors {
+  /** お客さんの登録ボタンの色 */
+  registerButton: string | null;
+  /** ページ全体の背景色 */
+  pageBackground: string | null;
+  /** お題の箱の色 */
+  themeBox: string | null;
+  /** オープンチャットの箱の色 */
+  chatBox: string | null;
+  /** クーポンの「取得する」ボタンの色 */
+  couponButton: string | null;
+}
+
+/** 色リクエストの対象。'theme' = テーマカラー、それ以外は colors の各キー。 */
+export type SiteColorRequestArea = 'theme' | keyof SiteColors;
+
+/**
+ * 管理人が管理画面のカラーホイールで選んだ色を、連携中の AI へ
+ * 伝えるためのリクエスト（最新の1件だけを持つ）。
+ * ホイールで選んだ色そのものはテーマカラーとして保存もできるが、
+ * 「AIに伝える」を押した時点の色をここに保存し、AI が色の変更を
+ * 頼まれたときにまずこの値を読んで、その色を themeColor / colors へ
+ * 適用する（適用の仕組みは従来の設定更新そのもの）。
+ * 未送信は null。
+ */
+export interface SiteColorRequest {
+  /** 選んだ色（#RRGGBB、小文字） */
+  hex: string;
+  /** その色の使い道 */
+  area: SiteColorRequestArea;
+  /** 送信した日時（ISO 8601） */
+  updatedAt: string;
+}
+
 /** 特設サイトの表示内容一式（API の受け渡しとドキュメント保存の形）。 */
 export interface SiteSettings {
   siteDescription: string;
@@ -115,6 +161,17 @@ export interface SiteSettings {
    * 未設定は null で、表示側（本家）はサイト既定の色を使う。
    */
   themeColor: string | null;
+  /**
+   * エリア別の色（ベースカラー）。AI連携からのみ変更する想定で、
+   * 管理画面には編集欄を持たない。null = 全エリア既定の見た目。
+   */
+  colors: SiteColors | null;
+  /**
+   * カラーホイールから AI へ送った色のリクエスト（最新の1件）。
+   * 色そのものの適用先ではなく「AIへの伝言」。AI が色変更時に読む。
+   * 未送信は null。
+   */
+  colorRequest: SiteColorRequest | null;
   siteNotes: SiteNote[];
   /**
    * トップの説明エリアに出すブロック列。未設定は空配列で、その間
@@ -710,6 +767,89 @@ export function parseThemeColor(value: unknown): string | null {
   return THEME_COLOR_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
 }
 
+function siteColorsFromRecord(
+  record: Record<string, unknown>,
+): SiteColors {
+  return {
+    registerButton: parseThemeColor(record.registerButton),
+    pageBackground: parseThemeColor(record.pageBackground),
+    themeBox: parseThemeColor(record.themeBox),
+    chatBox: parseThemeColor(record.chatBox),
+    couponButton: parseThemeColor(record.couponButton),
+  };
+}
+
+/**
+ * 保存時検証: エリア別の色一式。colors 自体が未指定・null・
+ * オブジェクトでなければ null（= 全エリア既定の見た目）。
+ * 各キーは #RRGGBB のときだけ小文字化して残し、それ以外
+ * （未指定・null・形式違い）は null に倒す。AI の一式置き換えで
+ * 1キーの形式違いが他の設定まで巻き込んで弾かないよう、
+ * テーマカラーと違って例外にはしない。
+ */
+export function normalizeSiteColors(input: unknown): SiteColors | null {
+  const record = asRecord(input);
+  if (!record) return null;
+  return siteColorsFromRecord(record);
+}
+
+/** 読み取り用: エリア別の色一式。保存時と同じく寛容に倒す。 */
+export function parseSiteColors(value: unknown): SiteColors | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  return siteColorsFromRecord(record);
+}
+
+const SITE_COLOR_REQUEST_AREAS: readonly SiteColorRequestArea[] = [
+  'theme',
+  'registerButton',
+  'pageBackground',
+  'themeBox',
+  'chatBox',
+  'couponButton',
+];
+
+/**
+ * 色リクエスト1件の共通の読み解き。色・対象・日時のどれか1つでも
+ * 形式が合わなければ、リクエスト自体が無かったものとして null に倒す
+ * （colors と同じ寛容さ。伝言1件の形式違いで設定一式の保存や読み取りを
+ * 巻き込んで失敗させないため）。日時は ISO 8601 に正規化して返す。
+ */
+function siteColorRequestFromRecord(
+  record: Record<string, unknown>,
+): SiteColorRequest | null {
+  const hex = parseThemeColor(record.hex);
+  if (!hex) return null;
+  const area =
+    typeof record.area === 'string' &&
+    (SITE_COLOR_REQUEST_AREAS as readonly string[]).includes(record.area)
+      ? (record.area as SiteColorRequestArea)
+      : null;
+  if (!area) return null;
+  if (typeof record.updatedAt !== 'string') return null;
+  const time = Date.parse(record.updatedAt);
+  if (Number.isNaN(time)) return null;
+  return { hex, area, updatedAt: new Date(time).toISOString() };
+}
+
+/** 保存時検証: 色リクエスト。未指定・形式違いは null（= 未送信）に倒す。 */
+export function normalizeSiteColorRequest(
+  input: unknown,
+): SiteColorRequest | null {
+  const record = asRecord(input);
+  if (!record) return null;
+  return siteColorRequestFromRecord(record);
+}
+
+/** 読み取り用: 色リクエスト。保存時と同じく寛容に倒す。 */
+export function parseSiteColorRequest(
+  value: unknown,
+): SiteColorRequest | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  return siteColorRequestFromRecord(record);
+}
+
 /** 保存時検証: アイコン画像URL。未指定・空は null（未設定）。 */
 export function normalizeSiteIconUrl(input: unknown): string | null {
   return normalizeImageUrl(input, 'アイコン画像URL');
@@ -797,6 +937,8 @@ export function parseSiteSettings(
     topVisual: parseTopVisual(source?.topVisual),
     siteIconUrl: parseSiteIconUrl(source?.siteIconUrl),
     themeColor: parseThemeColor(source?.themeColor),
+    colors: parseSiteColors(source?.colors),
+    colorRequest: parseSiteColorRequest(source?.colorRequest),
     siteNotes: parseSiteNotes(source?.siteNotes),
     topBlocks: parseSiteBlocks(source?.topBlocks),
     chat: parseSiteChatSettings(source?.chat),

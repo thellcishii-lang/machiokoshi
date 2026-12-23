@@ -196,6 +196,8 @@ export function pickAiSiteSettings(source: SiteSettings): SiteSettings {
     topVisual: source.topVisual,
     siteIconUrl: source.siteIconUrl,
     themeColor: source.themeColor,
+    colors: source.colors,
+    colorRequest: source.colorRequest,
     siteNotes: source.siteNotes,
     topBlocks: source.topBlocks,
     // チャット設定は読み取りだけ出す（変更は管理画面のチャット設定だけ。
@@ -250,6 +252,13 @@ export function summarizeSiteSettingsDiff(
       after.themeColor
         ? `テーマカラーを ${after.themeColor} に変更しました`
         : 'テーマカラーを未設定に戻しました',
+    );
+  }
+  if (!same(before.colors, after.colors)) {
+    lines.push(
+      after.colors
+        ? 'エリア別の色を変更しました'
+        : 'エリア別の色を既定に戻しました',
     );
   }
   if (!same(before.siteNotes, after.siteNotes)) {

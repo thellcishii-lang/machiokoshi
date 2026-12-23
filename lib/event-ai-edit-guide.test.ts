@@ -101,6 +101,14 @@ describe('event-ai-edit-guide', () => {
     expect(guide).not.toContain('即時送信はできません');
   });
 
+  it('サイトの色（colors）と色のリクエスト（colorRequest）の説明がある', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain('サイトの色（site-settings の `colors` 項目）');
+    expect(guide).toContain('registerButton');
+    expect(guide).toContain('色のリクエスト（site-settings の `colorRequest` 項目）');
+    expect(guide).toContain('まずサイト設定を取得して `colorRequest` を確認');
+  });
+
   it('ガイド付きセットアップの章があり、画像の受け渡しまで書かれている', () => {
     const guide = buildAiEditGuide('https://example.com');
     const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');

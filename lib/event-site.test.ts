@@ -13,6 +13,8 @@ import {
   normalizeOrganizerProfile,
   normalizeHeroImageUrl,
   normalizeSiteBlocks,
+  normalizeSiteColorRequest,
+  normalizeSiteColors,
   normalizeSiteDescription,
   normalizeSiteIconUrl,
   normalizeSiteNotes,
@@ -26,6 +28,8 @@ import {
   parseHeroImageUrl,
   parseSiteIconUrl,
   parseSiteBlocks,
+  parseSiteColorRequest,
+  parseSiteColors,
   parseSiteNotes,
   parseSitePage,
   parseThemeColor,
@@ -293,6 +297,144 @@ describe('normalizeOrganizerName / Profile / Contact（主催者ページ）', (
   });
 });
 
+describe('normalizeSiteColors / parseSiteColors（エリア別の色）', () => {
+  it('colors 自体が無い・null・オブジェクトでない場合は null（全エリア既定）', () => {
+    expect(normalizeSiteColors(undefined)).toBeNull();
+    expect(normalizeSiteColors(null)).toBeNull();
+    expect(normalizeSiteColors('red')).toBeNull();
+    expect(parseSiteColors(undefined)).toBeNull();
+    expect(parseSiteColors(null)).toBeNull();
+  });
+
+  it('空オブジェクトは全キー null のオブジェクトになる', () => {
+    expect(normalizeSiteColors({})).toEqual({
+      registerButton: null,
+      pageBackground: null,
+      themeBox: null,
+      chatBox: null,
+      couponButton: null,
+    });
+  });
+
+  it('有効なキーは小文字化して残り、無効・型違い・未指定は null（全体を弾かない）', () => {
+    expect(
+      normalizeSiteColors({
+        registerButton: '#FF4500',
+        pageBackground: '変な色',
+        themeBox: null,
+        chatBox: 123,
+        couponButton: '#19B8A6',
+      }),
+    ).toEqual({
+      registerButton: '#ff4500',
+      pageBackground: null,
+      themeBox: null,
+      chatBox: null,
+      couponButton: '#19b8a6',
+    });
+    expect(parseSiteColors({ registerButton: '#FF4500' })).toEqual({
+      registerButton: '#ff4500',
+      pageBackground: null,
+      themeBox: null,
+      chatBox: null,
+      couponButton: null,
+    });
+  });
+
+  it('parseSiteSettings の往復でも落ちず、未設定は null', () => {
+    const settings = parseSiteSettings({
+      colors: { pageBackground: '#FFF8EE', themeBox: '#8A5A2B' },
+    });
+    expect(settings.colors).toEqual({
+      registerButton: null,
+      pageBackground: '#fff8ee',
+      themeBox: '#8a5a2b',
+      chatBox: null,
+      couponButton: null,
+    });
+    expect(parseSiteSettings({ ...settings })).toEqual(settings);
+    expect(parseSiteSettings({}).colors).toBeNull();
+  });
+});
+
+describe('normalizeSiteColorRequest / parseSiteColorRequest（色リクエスト）', () => {
+  it('未指定・null・オブジェクトでない場合は null（未送信）', () => {
+    expect(normalizeSiteColorRequest(undefined)).toBeNull();
+    expect(normalizeSiteColorRequest(null)).toBeNull();
+    expect(normalizeSiteColorRequest('#ff4500')).toBeNull();
+    expect(parseSiteColorRequest(undefined)).toBeNull();
+    expect(parseSiteColorRequest(null)).toBeNull();
+  });
+
+  it('正常系: 色は小文字化、日時は ISO 8601 に正規化される', () => {
+    expect(
+      normalizeSiteColorRequest({
+        hex: '#FF4500',
+        area: 'theme',
+        updatedAt: '2026-12-07T11:03:00+09:00',
+      }),
+    ).toEqual({
+      hex: '#ff4500',
+      area: 'theme',
+      updatedAt: '2026-12-07T02:03:00.000Z',
+    });
+    // colors のキーも対象にできる
+    expect(
+      parseSiteColorRequest({
+        hex: '#8a5a2b',
+        area: 'themeBox',
+        updatedAt: '2026-12-07T02:03:00.000Z',
+      }),
+    ).toEqual({
+      hex: '#8a5a2b',
+      area: 'themeBox',
+      updatedAt: '2026-12-07T02:03:00.000Z',
+    });
+  });
+
+  it('どれか1つでも形式が合わなければ、リクエスト自体を null に倒す', () => {
+    expect(
+      normalizeSiteColorRequest({
+        hex: '変な色',
+        area: 'theme',
+        updatedAt: '2026-12-07T02:03:00.000Z',
+      }),
+    ).toBeNull();
+    expect(
+      normalizeSiteColorRequest({
+        hex: '#ff4500',
+        area: '背景ぜんぶ',
+        updatedAt: '2026-12-07T02:03:00.000Z',
+      }),
+    ).toBeNull();
+    expect(
+      normalizeSiteColorRequest({
+        hex: '#ff4500',
+        area: 'theme',
+        updatedAt: '2026年12月7日',
+      }),
+    ).toBeNull();
+    expect(parseSiteColorRequest({ hex: '#ff4500', area: 'theme' })).toBeNull();
+  });
+
+  it('parseSiteSettings の往復でも落ちず、未設定は null', () => {
+    const settings = parseSiteSettings({
+      colorRequest: {
+        hex: '#FF4500',
+        area: 'theme',
+        updatedAt: '2026-12-07T11:03:00+09:00',
+      },
+    });
+    expect(settings.colorRequest).toEqual({
+      hex: '#ff4500',
+      area: 'theme',
+      updatedAt: '2026-12-07T02:03:00.000Z',
+    });
+    expect(parseSiteSettings({ ...settings })).toEqual(settings);
+    expect(parseSiteSettings({}).colorRequest).toBeNull();
+  });
+});
+
 describe('parseSiteSettings', () => {
   it('falls back to defaults when fields are absent (pre-feature projects)', () => {
     expect(parseSiteSettings(undefined)).toEqual({
@@ -305,6 +447,8 @@ describe('parseSiteSettings', () => {
       topVisual: { mode: 'single', images: [] },
       siteIconUrl: null,
       themeColor: null,
+      colors: null,
+      colorRequest: null,
       siteNotes: [],
       topBlocks: [],
       chat: emptySiteChatSettings(),
@@ -319,6 +463,8 @@ describe('parseSiteSettings', () => {
       topVisual: { mode: 'single', images: [] },
       siteIconUrl: null,
       themeColor: null,
+      colors: null,
+      colorRequest: null,
       siteNotes: [],
       topBlocks: [],
       chat: emptySiteChatSettings(),
@@ -356,6 +502,8 @@ describe('parseSiteSettings', () => {
       },
       siteIconUrl: 'https://example.com/icon.png',
       themeColor: '#dd5e22',
+      colors: null,
+      colorRequest: null,
       siteNotes: [{ title: '題', body: '本文' }],
       topBlocks: [{ type: 'text', text: '説明文' }],
       chat: emptySiteChatSettings(),

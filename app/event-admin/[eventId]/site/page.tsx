@@ -5,7 +5,8 @@
 // 本家（push-taro.com）上の特設サイトに表示される、プロジェクトごとの
 // 紹介文・ご当地グルメの定義・主催者ページ（名前・紹介文・連絡先）・
 // ヒーロー画像・トップ画像の見せ方
-// （スクラブ、最大7枚）・アイコン・テーマカラー・
+// （スクラブ、最大7枚）・アイコン・テーマカラー（カラーホイールの
+// 浮動パネル＋AIへ色を伝える colorRequest）・
 // 追加事項（タイトル＋本文、最大5件）・トップの説明ブロックを編集する。
 // 説明ページ（ルールページ等）は別画面（./pages）で管理する。
 // あわせて、トップ掲載（先頭5枠）課金の ON/OFF と月額料金もここで設定する。
@@ -46,6 +47,7 @@ import { LegalSection } from './LegalSection';
 import { SeoSection } from './SeoSection';
 import { CustomDomainSection } from './CustomDomainSection';
 import { ChatSection } from './ChatSection';
+import { ThemeColorPopup } from './ThemeColorPopup';
 import { specialSiteUrl } from '@/lib/special-site';
 import { eventShopApplyUrl } from '@/lib/app-origin';
 import {
@@ -59,6 +61,7 @@ import {
   MAX_SITE_NOTES,
   MAX_TOP_VISUAL_IMAGES,
   type SiteBlock,
+  type SiteColorRequest,
   type SiteNote,
   type TopVisualMode,
 } from '@/lib/event-site';
@@ -191,6 +194,19 @@ export default function SiteEditAdminPage() {
   const [siteIconUrl, setSiteIconUrl] = useState<string | null>(null);
   const [themeColor, setThemeColor] = useState<string | null>(null);
   const [themeColorHex, setThemeColorHex] = useState('');
+  /** 最後に読み込み／保存したテーマカラー（「元の色に戻す」の戻し先）。 */
+  const [savedThemeColor, setSavedThemeColor] = useState<string | null>(null);
+  /** テーマカラーの浮動パネル（カラーホイール）の開閉。 */
+  const [colorPopupOpen, setColorPopupOpen] = useState(false);
+  /** AIへ伝えた色のリクエスト（未送信は null）。 */
+  const [colorRequest, setColorRequest] = useState<SiteColorRequest | null>(
+    null,
+  );
+  /** 色リクエスト（AIに伝える）の保存中と、保存結果の案内文。 */
+  const [colorRequestBusy, setColorRequestBusy] = useState(false);
+  const [colorRequestMessage, setColorRequestMessage] = useState('');
+  /** テーマカラー欄（浮動パネルを開いた直後の重ね先）。 */
+  const themeSectionRef = useRef<HTMLElement | null>(null);
   const [notes, setNotes] = useState<SiteNote[]>([{ title: '', body: '' }]);
   // トップの説明エリアに出すブロック列（初詣・スタンプラリーと共通の形）。
   const [topBlocks, setTopBlocks] = useState<SiteBlock[]>([]);
@@ -310,6 +326,14 @@ export default function SiteEditAdminPage() {
         typeof siteData.themeColor === 'string' ? siteData.themeColor : null;
       setThemeColor(loadedThemeColor);
       setThemeColorHex(loadedThemeColor ?? '');
+      setSavedThemeColor(loadedThemeColor);
+      setColorRequest(
+        siteData.colorRequest &&
+          typeof siteData.colorRequest === 'object' &&
+          typeof siteData.colorRequest.hex === 'string'
+          ? (siteData.colorRequest as SiteColorRequest)
+          : null,
+      );
       const loadedNotes: SiteNote[] = Array.isArray(siteData.siteNotes)
         ? siteData.siteNotes
         : [];
@@ -480,7 +504,9 @@ export default function SiteEditAdminPage() {
     }
   };
 
-  const handleSave = async () => {
+  // colorRequestOverride は「AIに伝える」用。保存は設定一式の PUT で
+  // 行うため、編集中の他の変更も一緒に保存される（保存ボタンと同じ）。
+  const handleSave = async (colorRequestOverride?: SiteColorRequest) => {
     setSaving(true);
     setSaveMessage('');
     try {
@@ -500,6 +526,11 @@ export default function SiteEditAdminPage() {
           topVisual: { mode: topVisualMode, images: topVisualImages },
           siteIconUrl,
           themeColor,
+          // エリア別の色（colors）は送らずサーバー側で現在値を保持する。
+          // 色リクエストは「AIに伝える」のときだけ明示的に送る。
+          ...(colorRequestOverride
+            ? { colorRequest: colorRequestOverride }
+            : {}),
           siteNotes: notes,
           topBlocks,
           topPlacementEnabled,
@@ -549,6 +580,14 @@ export default function SiteEditAdminPage() {
         typeof data.themeColor === 'string' ? data.themeColor : null;
       setThemeColor(savedThemeColor);
       setThemeColorHex(savedThemeColor ?? '');
+      setSavedThemeColor(savedThemeColor);
+      setColorRequest(
+        data.colorRequest &&
+          typeof data.colorRequest === 'object' &&
+          typeof data.colorRequest.hex === 'string'
+          ? (data.colorRequest as SiteColorRequest)
+          : null,
+      );
       const savedNotes: SiteNote[] = Array.isArray(data.siteNotes)
         ? data.siteNotes
         : [];
@@ -576,12 +615,43 @@ export default function SiteEditAdminPage() {
           : '',
       );
       setSaveMessage(adminText(locale, 'savedMessage'));
+      return true;
     } catch (e) {
       setSaveMessage(
         e instanceof Error ? e.message : adminText(locale, 'siteSaveFailed'),
       );
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  /**
+   * 「AIに伝える」: いま選んでいるテーマカラーを色リクエストとして
+   * その場で保存する。連携中の AI が色の変更を頼まれたときに読む。
+   */
+  const handleSendColorRequest = async () => {
+    if (!themeColor) return;
+    const request: SiteColorRequest = {
+      hex: themeColor,
+      area: 'theme',
+      updatedAt: new Date().toISOString(),
+    };
+    setColorRequestBusy(true);
+    setColorRequestMessage('');
+    try {
+      const saved = await handleSave(request);
+      setColorRequestMessage(
+        saved
+          ? adminText(locale, 'themeColorRequestSent')
+          : adminText(locale, 'siteSaveFailed'),
+      );
+    } catch (e) {
+      setColorRequestMessage(
+        e instanceof Error ? e.message : adminText(locale, 'siteSaveFailed'),
+      );
+    } finally {
+      setColorRequestBusy(false);
     }
   };
 
@@ -980,7 +1050,7 @@ export default function SiteEditAdminPage() {
         </div>
       </section>
 
-      <section style={{ marginTop: 32 }}>
+      <section ref={themeSectionRef} style={{ marginTop: 32 }}>
         <h2 style={sectionTitleStyle}>{adminText(locale, 'themeColorLabel')}</h2>
         <p style={noteTextStyle}>{adminText(locale, 'themeColorNote')}</p>
         <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
@@ -1059,7 +1129,32 @@ export default function SiteEditAdminPage() {
           <p style={noteTextStyle}>
             {themeColor ?? adminText(locale, 'themeColorUnset')}
           </p>
+          <div style={{ marginTop: 14 }}>
+            <button
+              type="button"
+              style={secondaryButtonStyle}
+              onClick={() => setColorPopupOpen(true)}
+            >
+              {adminText(locale, 'themeColorWheelOpenButton')}
+            </button>
+          </div>
         </div>
+        {colorPopupOpen && (
+          <ThemeColorPopup
+            locale={locale}
+            color={themeColor}
+            savedColor={savedThemeColor}
+            hexValue={themeColorHex}
+            onHexChange={handleThemeColorHexChange}
+            onApply={applyThemeColor}
+            onClose={() => setColorPopupOpen(false)}
+            boundsRef={themeSectionRef}
+            colorRequest={colorRequest}
+            onSendColorRequest={() => void handleSendColorRequest()}
+            colorRequestBusy={colorRequestBusy || saving}
+            colorRequestMessage={colorRequestMessage}
+          />
+        )}
       </section>
 
       <section style={{ marginTop: 32 }}>

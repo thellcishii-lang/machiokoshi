@@ -254,6 +254,32 @@ describe('GET /api/events/[eventId]/public', () => {
     expect(unsetData.event.themeColor).toBeNull();
   });
 
+  it('colors を event の中に含めて返し、colorRequest は公開しない', async () => {
+    const colors = {
+      registerButton: '#dd5e22',
+      pageBackground: '#fff8ee',
+      themeBox: null,
+      chatBox: null,
+      couponButton: null,
+    };
+    mocks.getEvent.mockResolvedValue(
+      eventWith({
+        colors,
+        colorRequest: {
+          hex: '#dd5e22',
+          area: 'theme',
+          updatedAt: '2026-12-23T00:00:00.000Z',
+        },
+      }),
+    );
+    const response = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    const data = await response.json();
+    expect(data.event.colors).toEqual(colors);
+    expect(data.event.colorRequest).toBeUndefined();
+  });
+
   it('stampRewardType と stampBenefitText を event の中に含めて返す', async () => {
     mocks.getEvent.mockResolvedValue(
       eventWith({

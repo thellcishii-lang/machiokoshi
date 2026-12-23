@@ -36,6 +36,18 @@ const EVENT = {
   topVisual: { mode: 'scrub', images: ['https://example.com/top-1.jpg'] },
   siteIconUrl: 'https://example.com/icon.png',
   themeColor: '#6f7d3c',
+  colors: {
+    registerButton: '#dd5e22',
+    pageBackground: null,
+    themeBox: null,
+    chatBox: null,
+    couponButton: null,
+  },
+  colorRequest: {
+    hex: '#dd5e22',
+    area: 'theme',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  },
   siteNotes: [],
   topBlocks: [{ type: 'text', text: '説明文' }],
   topPlacementEnabled: false,
@@ -353,6 +365,62 @@ describe('PUT /api/events/[eventId]/site-settings', () => {
     );
     const body = await response.json();
     expect(body.themeColor).toBe('#dd5e22');
+  });
+
+  it('colors / colorRequest は GET で返り、PUT 省略時は現在値が保持される', async () => {
+    const getBody = await (await callGet()).json();
+    expect(getBody.colors.registerButton).toBe('#dd5e22');
+    expect(getBody.colorRequest.hex).toBe('#dd5e22');
+
+    const response = await callPut({
+      siteDescription: '',
+      gourmetDefinition: '',
+      heroImageUrl: null,
+      siteIconUrl: null,
+      themeColor: '#6f7d3c',
+      siteNotes: [],
+      topPlacementEnabled: false,
+      topPlacementPrice: null,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        colors: expect.objectContaining({ registerButton: '#dd5e22' }),
+        colorRequest: expect.objectContaining({ hex: '#dd5e22' }),
+      }),
+    );
+  });
+
+  it('colorRequest を明示的に送ると正規化して保存する（AIに伝える）', async () => {
+    const response = await callPut({
+      siteDescription: '',
+      gourmetDefinition: '',
+      heroImageUrl: null,
+      siteIconUrl: null,
+      themeColor: '#2F4A67',
+      colorRequest: {
+        hex: '#2F4A67',
+        area: 'theme',
+        updatedAt: '2026-12-23T09:00:00+09:00',
+      },
+      siteNotes: [],
+      topPlacementEnabled: false,
+      topPlacementPrice: null,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        colorRequest: {
+          hex: '#2f4a67',
+          area: 'theme',
+          updatedAt: '2026-12-23T00:00:00.000Z',
+        },
+      }),
+    );
+    const body = await response.json();
+    expect(body.colorRequest.hex).toBe('#2f4a67');
   });
 
   it('テーマカラー未設定（null）はそのまま通り、GET でも返る', async () => {

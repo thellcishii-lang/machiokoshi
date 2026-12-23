@@ -88,6 +88,8 @@ import {
   normalizeSiteBlocks,
   normalizeSiteDescription,
   normalizeSiteIconUrl,
+  normalizeSiteColorRequest,
+  normalizeSiteColors,
   normalizeSiteNotes,
   normalizeThemeColor,
   normalizeTopVisual,
@@ -291,6 +293,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     topVisual: { mode: 'single', images: [] },
     siteIconUrl: null,
     themeColor: null,
+    colors: null,
+    colorRequest: null,
     siteNotes: [],
     topBlocks: [],
     // チャットも作成時点では全オフ（特設サイト編集のチャット設定で有効化する）
@@ -503,6 +507,8 @@ export type UpdateEventInput = Partial<
     | 'topVisual'
     | 'siteIconUrl'
     | 'themeColor'
+    | 'colors'
+    | 'colorRequest'
     | 'siteNotes'
     | 'topBlocks'
     | 'chat'
@@ -646,6 +652,14 @@ export async function updateEvent(
   const themeColor =
     patch.themeColor !== undefined
       ? normalizeThemeColor(patch.themeColor)
+      : undefined;
+  // エリア別の色と色リクエストも検証・正規化してから保存する
+  // （形式違いのキーは null に倒し、設定一式の保存は止めない）
+  const colors =
+    patch.colors !== undefined ? normalizeSiteColors(patch.colors) : undefined;
+  const colorRequest =
+    patch.colorRequest !== undefined
+      ? normalizeSiteColorRequest(patch.colorRequest)
       : undefined;
   const siteNotes =
     patch.siteNotes !== undefined
@@ -791,6 +805,8 @@ export async function updateEvent(
       ...(appIconUrl !== undefined ? { appIconUrl } : {}),
       ...(bandDisplayName !== undefined ? { bandDisplayName } : {}),
       ...(themeColor !== undefined ? { themeColor } : {}),
+      ...(colors !== undefined ? { colors } : {}),
+      ...(colorRequest !== undefined ? { colorRequest } : {}),
       ...(siteNotes !== undefined ? { siteNotes } : {}),
       ...(topBlocks !== undefined ? { topBlocks } : {}),
       ...(chat !== undefined ? { chat } : {}),

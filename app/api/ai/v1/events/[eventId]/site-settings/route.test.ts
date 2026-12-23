@@ -44,6 +44,8 @@ const BASE_SETTINGS: SiteSettings = {
   topVisual: { mode: 'single', images: [] },
   siteIconUrl: null,
   themeColor: null,
+  colors: null,
+  colorRequest: null,
   siteNotes: [],
   topBlocks: [],
   chat: emptySiteChatSettings(),
