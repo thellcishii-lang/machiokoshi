@@ -4,7 +4,8 @@
 // （lib/event-site.ts の normalize 群 → updateEvent）を通す。
 // 対象は表示設定だけ（紹介文・グルメ定義・主催者ページの名前／紹介文／
  // 連絡先・ヒーロー画像・トップ画像・
-// アイコン・テーマカラー・追加事項・トップ説明ブロック）。
+// アイコン・テーマカラー・エリア別の色・色リクエスト・追加事項・
+// トップ説明ブロック）。
 // 広告・トップ掲載・料金などの設定は AI編集の対象外（管理画面だけ）。
 // AI が送る設定は「一式の置き換え」。部分だけ変えたい場合は、
 // 先に GET で現在値を取得し、変える項目以外はそのまま含めて送ること
@@ -36,6 +37,8 @@ import {
   normalizeHeroImageUrl,
   normalizeSiteBlocks,
   normalizeSiteChatSettings,
+  normalizeSiteColorRequest,
+  normalizeSiteColors,
   normalizeSiteDescription,
   normalizeSiteIconUrl,
   normalizeSiteNotes,
@@ -127,6 +130,17 @@ export async function PUT(
       topVisual: normalizeTopVisual(body.topVisual),
       siteIconUrl: normalizeSiteIconUrl(body.siteIconUrl),
       themeColor: normalizeThemeColor(body.themeColor),
+      // エリア別の色と色リクエストは省略時に現在値を保持する
+      // （この項目を知らない AI の一式置き換えで消してしまわないため。
+      // 明示的な null で既定・未送信に戻る）。
+      colors:
+        body.colors === undefined
+          ? guard.event.colors
+          : normalizeSiteColors(body.colors),
+      colorRequest:
+        body.colorRequest === undefined
+          ? guard.event.colorRequest
+          : normalizeSiteColorRequest(body.colorRequest),
       siteNotes: normalizeSiteNotes(body.siteNotes),
       topBlocks: normalizeSiteBlocks(body.topBlocks),
       // チャット設定は chat を含めた場合だけ更新する（現在値への

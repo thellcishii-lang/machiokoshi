@@ -101,6 +101,10 @@ export async function GET(
       siteIconUrl: event.siteIconUrl,
       // テーマカラー（#rrggbb、未設定は null で表示側の既定色）
       themeColor: event.themeColor,
+      // エリア別の色（ベースカラーのみ。未設定は null で全エリア既定。
+      // 文字色・濃淡は表示側がベースカラーから計算する）。
+      // colorRequest（AIへの伝言）は公開しない。
+      colors: event.colors,
       siteNotes: event.siteNotes,
       // トップの説明エリアに出すブロック列（リンクブロックを含む。
       // 未設定のプロジェクトでは空配列で、トップは従来表示のまま）

@@ -11,6 +11,8 @@ import type { Locale } from './i18n';
 import type {
   SiteBlock,
   SiteChatSettings,
+  SiteColorRequest,
+  SiteColors,
   SiteNote,
   SiteTopVisual,
 } from './event-site';
@@ -246,6 +248,19 @@ export interface EventConfig {
    * null に倒す（検証・正規化は lib/event-site.ts）。
    */
   themeColor: string | null;
+  /**
+   * 特設サイトのエリア別の色（ベースカラーのみ）。AI連携からのみ
+   * 変更する想定で、未設定は null（全エリア既定の見た目）。
+   * 導入前に作られたプロジェクトには項目自体が無いため、読み取り時は
+   * null に倒す（検証・正規化は lib/event-site.ts）。
+   */
+  colors: SiteColors | null;
+  /**
+   * カラーホイールから AI へ送った色のリクエスト（最新の1件）。
+   * 未送信は null。導入前のプロジェクトには項目自体が無いため、
+   * 読み取り時は null に倒す（検証・正規化は lib/event-site.ts）。
+   */
+  colorRequest: SiteColorRequest | null;
   /**
    * 特設サイトの追加事項（タイトル＋本文、最大5件）。管理人が特設サイト
    * 編集画面で設定する。未登録なら空配列。

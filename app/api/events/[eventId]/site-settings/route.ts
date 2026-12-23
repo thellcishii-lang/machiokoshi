@@ -3,7 +3,8 @@
 // 保存先はプロジェクトドキュメントのトップレベル項目
 // （siteDescription / gourmetDefinition / organizerName /
  // organizerProfile / organizerContact / heroImageUrl / topVisual /
-// siteIconUrl / themeColor / siteNotes / topBlocks /
+// siteIconUrl / themeColor / colors / colorRequest / siteNotes /
+// topBlocks /
 // topPlacementEnabled / topPlacementPrice /
 // adsEnabled / adsSlots / adsPrice / couponIssuePrice / pushPrice /
 // shopMonthlyPrice）。
@@ -24,6 +25,8 @@ import {
   normalizeSiteDescription,
   normalizeSiteIconUrl,
   normalizeSiteChatSettings,
+  normalizeSiteColorRequest,
+  normalizeSiteColors,
   normalizeSiteNotes,
   normalizeThemeColor,
   normalizeTopVisual,
@@ -78,6 +81,8 @@ function currentSettings(event: {
   topVisual: SiteSettings['topVisual'];
   siteIconUrl: string | null;
   themeColor: string | null;
+  colors: SiteSettings['colors'];
+  colorRequest: SiteSettings['colorRequest'];
   siteNotes: SiteSettings['siteNotes'];
   topBlocks: SiteSettings['topBlocks'];
   chat: SiteSettings['chat'];
@@ -100,6 +105,8 @@ function currentSettings(event: {
     topVisual: event.topVisual,
     siteIconUrl: event.siteIconUrl,
     themeColor: event.themeColor,
+    colors: event.colors,
+    colorRequest: event.colorRequest,
     siteNotes: event.siteNotes,
     topBlocks: event.topBlocks,
     chat: normalizeSiteChatSettings(event.chat),
@@ -169,6 +176,19 @@ export async function PUT(
       topVisual: normalizeTopVisual(body.topVisual),
       siteIconUrl: normalizeSiteIconUrl(body.siteIconUrl),
       themeColor: normalizeThemeColor(body.themeColor),
+      // エリア別の色は AI連携からのみ変更する想定で、管理画面には
+      // 編集欄が無い。省略時は現在値を保持し（編集画面の保存で
+      // 消えないように）、送られた場合だけ検証して反映する。
+      colors:
+        body.colors === undefined
+          ? guard.event.colors
+          : normalizeSiteColors(body.colors),
+      // 色リクエスト（AIへの伝言）も同じ扱い。「AIに伝える」では
+      // 明示的に送られ、通常の保存では省略されて現在値が残る。
+      colorRequest:
+        body.colorRequest === undefined
+          ? guard.event.colorRequest
+          : normalizeSiteColorRequest(body.colorRequest),
       siteNotes: normalizeSiteNotes(body.siteNotes),
       topBlocks: normalizeSiteBlocks(body.topBlocks),
       // チャット設定の保存口はチャット設定専用 API。ここでは省略時に

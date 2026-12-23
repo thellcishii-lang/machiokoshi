@@ -217,6 +217,8 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
     topVisual: { mode: 'single', images: [] },
     siteIconUrl: null,
     themeColor: null,
+    colors: null,
+    colorRequest: null,
     siteNotes: [],
     topBlocks: [],
     chat: emptySiteChatSettings(),
@@ -286,7 +288,7 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
       siteDescription: '紹介文',
     });
     expect(picked).toEqual({ ...base, siteDescription: '紹介文' });
-    expect(Object.keys(picked)).toHaveLength(12);
+    expect(Object.keys(picked)).toHaveLength(14);
   });
 });
 
