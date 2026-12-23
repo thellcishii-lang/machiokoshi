@@ -80,3 +80,12 @@ env:
     value: '0'
     availability:
       - RUNTIME
+  # 管理画面ヘルプチャット（Muse対応、#85）の宛先。有効化のため設定。
+  - variable: HELP_CHAT_MAIL_TO
+    value: ishii-muse-9426@muse.ai
+    availability:
+      - RUNTIME
+  - variable: HELP_ESCALATION_MAIL_TO
+    value: amazing.co.516@gmail.com
+    availability:
+      - RUNTIME
