@@ -145,6 +145,8 @@ interface PublicCoupon {
   exhibitorId: string;
   exhibitorName: string;
   keywords: string[];
+  /** クーポン画像。旧データは未設定 */
+  imageUrl?: string | null;
 }
 
 interface MemberClaim {
@@ -153,6 +155,8 @@ interface MemberClaim {
   title: string;
   exhibitorName: string;
   status: 'claimed' | 'redeemed';
+  /** クーポン画像。旧データは未設定 */
+  imageUrl?: string | null;
 }
 
 interface MemberFreeCoupon {
@@ -3013,6 +3017,19 @@ export default function EventVisitorPage() {
                         🏢 {claim.exhibitorName}
                       </span>
                     </div>
+                    {claim.imageUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={claim.imageUrl}
+                        alt=""
+                        style={{
+                          width: '100%',
+                          borderRadius: 10,
+                          display: 'block',
+                          marginTop: 10,
+                        }}
+                      />
+                    )}
                     <div style={{ fontWeight: 800, fontSize: 17, marginTop: 8 }}>{claim.title}</div>
                     {detailParts.length > 0 && (
                       <p style={{ fontSize: 12.5, color: '#475569', margin: '4px 0 0' }}>
@@ -3849,6 +3866,19 @@ export default function EventVisitorPage() {
                         key={coupon.id}
                         style={{ padding: '13px 14px 15px', borderTop: '1px solid #f1f5f9' }}
                       >
+                        {coupon.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={coupon.imageUrl}
+                            alt=""
+                            style={{
+                              width: '100%',
+                              borderRadius: 10,
+                              display: 'block',
+                              marginBottom: 10,
+                            }}
+                          />
+                        )}
                         {coupon.keywords[0] && (
                           <span
                             style={{

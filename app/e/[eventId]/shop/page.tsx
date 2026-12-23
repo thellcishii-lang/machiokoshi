@@ -43,6 +43,8 @@ import { themeCssVars } from '@/lib/theme-color';
 import PasswordInput from '@/components/PasswordInput';
 import ExhibitorAiKeySection from '@/components/ExhibitorAiKeySection';
 import PoweredByFooter from '@/components/PoweredByFooter';
+import CouponImagePicker from '@/components/CouponImagePicker';
+import { useEventHomeIcon } from '@/components/EventHomeIcon';
 
 interface Exhibitor {
   id: string;
@@ -155,6 +157,8 @@ interface ShopCouponItem {
   paymentPending: boolean;
   feeAmount: number | null;
   approvalStatus?: 'approved' | 'pending' | 'rejected';
+  /** クーポン画像。旧データは未設定 */
+  imageUrl?: string | null;
   createdAt: string;
 }
 
@@ -298,6 +302,14 @@ function FieldRow({ label, value }: { label: string; value: string }) {
 export default function ExhibitorShopPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
+
+  // 参加店がこの画面をホーム画面に追加したときも、そのプロジェクトの
+  // アイコン（管理人設定）になるようにする。manifest は参加店画面
+  // 専用（start_url = この画面）。共通処理は
+  // components/EventHomeIcon.tsx。
+  useEventHomeIcon(eventId, {
+    manifestHref: `/api/manifest/event/${eventId}/shop`,
+  });
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [locale, setLocale] = useState<Locale>('ja');
@@ -325,6 +337,8 @@ export default function ExhibitorShopPage() {
     description: '',
     keywords: '',
   });
+  // 発行フォームのクーポン画像（アップロード済み URL。発行時に一緒に送る）。
+  const [couponImageUrl, setCouponImageUrl] = useState<string | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponMessage, setCouponMessage] = useState('');
   // 自店クーポンの編集（対象・入力値）と削除中の ID。
@@ -334,6 +348,9 @@ export default function ExhibitorShopPage() {
     description: '',
     keywords: '',
   });
+  // 編集フォームのクーポン画像（保存ボタンでまとめて送る）。
+  const [couponEditImageUrl, setCouponEditImageUrl] =
+    useState<string | null>(null);
   const [deletingCouponId, setDeletingCouponId] = useState<string | null>(null);
   const [shopPushRequests, setShopPushRequests] =
     useState<ShopPushRequestsState | null>(null);
@@ -577,6 +594,65 @@ export default function ExhibitorShopPage() {
     })();
   }, [user, exhibitor, eventId, callApi, locale, reloadShopCoupons, reloadShopPushRequests]);
 
+  // クーポン画像のアップロード（参加店向け API）。FormData で送るため
+  // callApi（JSON 固定）ではなく生 fetch を使う。
+  const uploadCouponPhoto = useCallback(
+    async (file: File): Promise<string> => {
+      if (!user) throw new Error(redeemText(locale, 'loginRequired'));
+      const idToken = await user.getIdToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`/api/events/${eventId}/shop-coupons/photo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.url !== 'string') {
+        throw new Error(
+          data.error ?? redeemText(locale, 'couponImageUploadFailed'),
+        );
+      }
+      return data.url as string;
+    },
+    [user, eventId, locale],
+  );
+
+  // 一覧での画像の差し替え・取り外し（その場で保存する）。
+  const handleCouponImageChange = async (
+    coupon: ShopCouponItem,
+    url: string | null,
+  ) => {
+    try {
+      const data = await callApi(
+        `/api/events/${eventId}/shop-coupons/${coupon.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ imageUrl: url }),
+        },
+      );
+      setShopCoupons((current) =>
+        current
+          ? {
+              ...current,
+              coupons: current.coupons.map((c) =>
+                c.id === coupon.id
+                  ? { ...c, imageUrl: data.coupon?.imageUrl ?? url }
+                  : c,
+              ),
+            }
+          : current,
+      );
+      setCouponMessage(redeemText(locale, 'couponImageSaved'));
+    } catch (e) {
+      setCouponMessage(
+        e instanceof Error
+          ? e.message
+          : redeemText(locale, 'couponImageSaveFailed'),
+      );
+    }
+  };
+
   const handleCouponCreate = async () => {
     setCouponBusy(true);
     setCouponMessage('');
@@ -591,6 +667,7 @@ export default function ExhibitorShopPage() {
           title: couponForm.title,
           description: couponForm.description,
           keywords,
+          imageUrl: couponImageUrl ?? undefined,
         }),
       });
       if (typeof data.checkoutUrl === 'string') {
@@ -598,6 +675,7 @@ export default function ExhibitorShopPage() {
         return;
       }
       setCouponForm({ title: '', description: '', keywords: '' });
+      setCouponImageUrl(null);
       await reloadShopCoupons();
       setCouponMessage(
         data.coupon?.paymentPending
@@ -640,6 +718,7 @@ export default function ExhibitorShopPage() {
       description: coupon.description,
       keywords: (coupon.keywords ?? []).join(', '),
     });
+    setCouponEditImageUrl(coupon.imageUrl ?? null);
     setCouponMessage('');
   };
 
@@ -657,6 +736,7 @@ export default function ExhibitorShopPage() {
             .split(',')
             .map((k) => k.trim())
             .filter((k) => k.length > 0),
+          imageUrl: couponEditImageUrl,
         }),
       });
       setEditingCoupon(null);
@@ -2075,6 +2155,20 @@ export default function ExhibitorShopPage() {
                   }
                 />
               </label>
+              <div style={{ marginTop: 12 }}>
+                <CouponImagePicker
+                  imageUrl={couponImageUrl}
+                  onChange={setCouponImageUrl}
+                  uploadFile={uploadCouponPhoto}
+                  labels={{
+                    label: redeemText(locale, 'couponImageLabel'),
+                    select: redeemText(locale, 'couponImageSelectButton'),
+                    remove: redeemText(locale, 'couponImageRemoveButton'),
+                    uploading: redeemText(locale, 'couponImageUploading'),
+                    uploadFailed: redeemText(locale, 'couponImageUploadFailed'),
+                  }}
+                />
+              </div>
               <button
                 onClick={() => void handleCouponCreate()}
                 disabled={couponBusy || !couponForm.title.trim()}
@@ -2202,6 +2296,34 @@ export default function ExhibitorShopPage() {
                       >
                         {redeemText(locale, 'couponDeleteButton')}
                       </button>
+                      <div style={{ flexBasis: '100%', marginTop: 4 }}>
+                        <CouponImagePicker
+                          imageUrl={coupon.imageUrl ?? null}
+                          onChange={(url) =>
+                            void handleCouponImageChange(coupon, url)
+                          }
+                          uploadFile={uploadCouponPhoto}
+                          labels={{
+                            label: redeemText(locale, 'couponImageLabel'),
+                            select: redeemText(
+                              locale,
+                              'couponImageSelectButton',
+                            ),
+                            remove: redeemText(
+                              locale,
+                              'couponImageRemoveButton',
+                            ),
+                            uploading: redeemText(
+                              locale,
+                              'couponImageUploading',
+                            ),
+                            uploadFailed: redeemText(
+                              locale,
+                              'couponImageUploadFailed',
+                            ),
+                          }}
+                        />
+                      </div>
                       {editingCoupon?.id === coupon.id && (
                         <div style={{ flexBasis: '100%', marginTop: 4 }}>
                           <label style={labelStyle}>
@@ -2245,6 +2367,32 @@ export default function ExhibitorShopPage() {
                               }
                             />
                           </label>
+                          <div style={{ marginTop: 12 }}>
+                            <CouponImagePicker
+                              imageUrl={couponEditImageUrl}
+                              onChange={setCouponEditImageUrl}
+                              uploadFile={uploadCouponPhoto}
+                              labels={{
+                                label: redeemText(locale, 'couponImageLabel'),
+                                select: redeemText(
+                                  locale,
+                                  'couponImageSelectButton',
+                                ),
+                                remove: redeemText(
+                                  locale,
+                                  'couponImageRemoveButton',
+                                ),
+                                uploading: redeemText(
+                                  locale,
+                                  'couponImageUploading',
+                                ),
+                                uploadFailed: redeemText(
+                                  locale,
+                                  'couponImageUploadFailed',
+                                ),
+                              }}
+                            />
+                          </div>
                           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                             <button
                               onClick={() => void handleSaveCoupon()}

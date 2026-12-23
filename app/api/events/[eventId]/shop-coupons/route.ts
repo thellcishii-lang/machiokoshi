@@ -124,6 +124,10 @@ export async function POST(
   const keywords = Array.isArray(body.keywords)
     ? body.keywords.filter((k): k is string => typeof k === 'string')
     : undefined;
+  const imageUrl =
+    typeof body.imageUrl === 'string' || body.imageUrl === null
+      ? (body.imageUrl as string | null)
+      : undefined;
 
   const fee = couponIssueFeeOf(event);
   const paid = chargeRequiresPayment(fee);
@@ -149,6 +153,7 @@ export async function POST(
       title,
       description,
       keywords,
+      imageUrl,
       issuedBy: 'shop',
       paymentPending: paid,
       feeAmount: paid ? fee : null,

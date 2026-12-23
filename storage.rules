@@ -65,6 +65,13 @@ service firebase.storage {
     match /events/{eventId}/social-photos/{fileName} {
       allow read: if true;
     }
+    // クーポン画像（events/{eventId}/coupon-photos/...）:
+    // アップロードは API 経由で Admin SDK が行うため、クライアント
+    // からの書き込みは許可しない。クーポンカードに表示するため、
+    // 読み取りは公開する（投稿写真と同じ形）。
+    match /events/{eventId}/coupon-photos/{fileName} {
+      allow read: if true;
+    }
     // AI連携でアップロードされた画像（events/{eventId}/ai-uploads/...）:
     // アップロードは AI 用 API 経由で Admin SDK が行うため、クライアント
     // からの書き込みは許可しない。店舗ページ・広告主ページ・広告等に
