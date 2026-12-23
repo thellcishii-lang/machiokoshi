@@ -4129,6 +4129,30 @@ export const ADMIN_TEXT = {
     zh: '登录失败。请确认电子邮箱和密码。',
     ko: '로그인에 실패했습니다. 이메일 주소와 비밀번호를 확인해 주세요.',
   },
+  forgotPasswordLink: {
+    ja: 'パスワードをお忘れですか',
+    en: 'Forgot your password?',
+    zh: '忘记密码了吗？',
+    ko: '비밀번호를 잊으셨나요?',
+  },
+  forgotPasswordNeedEmail: {
+    ja: '先にメールアドレスを入力してください',
+    en: 'Please enter your email address first',
+    zh: '请先输入电子邮箱',
+    ko: '먼저 이메일 주소를 입력해 주세요',
+  },
+  forgotPasswordDone: {
+    ja: 'パスワード再設定用のメールを送信しました。メールをご確認ください。',
+    en: 'We have sent you a password reset email. Please check your inbox.',
+    zh: '已发送密码重置邮件，请查收邮件。',
+    ko: '비밀번호 재설정 메일을 보냈습니다. 메일을 확인해 주세요.',
+  },
+  forgotPasswordFailed: {
+    ja: '送信に失敗しました。時間をおいて再度お試しください。',
+    en: 'Failed to send. Please try again later.',
+    zh: '发送失败。请稍后再试。',
+    ko: '전송에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+  },
   logoutButton: {
     ja: 'ログアウト',
     en: 'Log out',
@@ -8645,8 +8669,8 @@ export const ADMIN_TEXT = {
     ko: 'AI 편집 키 발급',
   },
   aiEditIssuedNote: {
-    ja: 'キーを発行しました。このキーが表示されるのは今だけです。コピーして、接続ガイドのURLと一緒にあなたのAIに渡してください。',
-    en: 'Key issued. This key is shown only now. Copy it and give it to your AI together with the connection-guide URL.',
+    ja: 'キーを発行しました。このキーが表示されるのは今だけです。下の「AIへの接続メッセージ」をコピーして、そのままあなたのAIに貼ってください。',
+    en: 'Key issued. This key is shown only now. Copy the connection message below and paste it to your AI as-is.',
     zh: '密钥已发行，仅在此刻显示。请复制后与连接指南的URL一起交给您的AI。',
     ko: '키를 발급했습니다. 이 키는 지금만 표시됩니다. 복사해서 연결 가이드 URL과 함께 본인의 AI에 건네주세요.',
   },
@@ -8661,6 +8685,18 @@ export const ADMIN_TEXT = {
     en: 'Copied',
     zh: '已复制',
     ko: '복사했습니다',
+  },
+  aiEditConnectMessageLabel: {
+    ja: 'AIへの接続メッセージ（このままAIに貼るだけで接続できます）',
+    en: 'Connection message for your AI (just paste it to your AI)',
+    zh: '给 AI 的连接消息（原样粘贴给 AI 即可连接）',
+    ko: 'AI에게 보낼 연결 메시지(그대로 붙여넣으면 연결됩니다)',
+  },
+  aiEditCopyMessageButton: {
+    ja: '接続メッセージをコピー',
+    en: 'Copy the message',
+    zh: '复制连接消息',
+    ko: '연결 메시지 복사',
   },
   aiEditGuideLabel: {
     ja: 'AI向け接続ガイド（このURLをAIに渡してください）',
