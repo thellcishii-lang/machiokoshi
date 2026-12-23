@@ -16,6 +16,8 @@ import {
   signOut,
 } from 'firebase/auth';
 import { auth, storage } from '@/lib/firebase-client';
+import { AdminPasswordReset } from '@/components/AdminPasswordReset';
+import { useAdminRefresh } from '@/components/useAdminRefresh';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
 import {
@@ -218,6 +220,11 @@ export default function EventScheduleAdminPage() {
     if (user) void loadCampaigns();
   }, [user, loadCampaigns]);
 
+  // 開いたまま配信テストをしても、戻った時点で履歴を最新にする。
+  useAdminRefresh(() => {
+    if (user) void loadCampaigns();
+  });
+
   const [couponOptions, setCouponOptions] = useState<{ id: string; title: string }[]>([]);
   const [couponId, setCouponId] = useState('');
 
@@ -368,6 +375,7 @@ export default function EventScheduleAdminPage() {
             </span>
           </button>
           {message && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{message}</p>}
+          <AdminPasswordReset locale={locale} email={email} />
         </section>
       </main>
     );

@@ -6,6 +6,7 @@
 import { useCallback, useState } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
+import { AdminPasswordReset } from '@/components/AdminPasswordReset';
 import type { Locale } from '@/lib/i18n';
 import { AdminLanguageSelect } from '@/components/AdminLocale';
 import {
@@ -164,6 +165,7 @@ export function SiteLoginForm({
             {message}
           </p>
         )}
+        <AdminPasswordReset locale={locale} email={email} />
       </section>
     </main>
   );

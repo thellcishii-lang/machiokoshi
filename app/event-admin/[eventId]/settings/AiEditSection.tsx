@@ -2,12 +2,13 @@
 
 // app/event-admin/[eventId]/settings/AiEditSection.tsx
 // AI設定画面（/ai-settings）内の「AI編集連携」セクション。
-// 管理人が AI編集キーを発行・失効し、接続ガイドの URL を確認し、
-// AI が行った編集の履歴を見るための画面部品。
+// 管理人が AI編集キーを発行・失効し、「AIへの接続メッセージ」を
+// コピーして自分の AI に貼り、AI が行った編集の履歴を見るための画面部品。
 // キーの平文は発行直後だけ表示する（再表示はできない）。
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { adminText } from '@/lib/ui-text';
+import { buildAiConnectionMessage } from '@/lib/event-ai-edit-guide';
 import {
   ADMIN_CARD_BORDER,
   ADMIN_CARD_SHADOW,
@@ -122,14 +123,10 @@ export function AiEditSection({
   const [label, setLabel] = useState('');
   const [issuedKey, setIssuedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [messageCopied, setMessageCopied] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const guideUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/ai-edit-guide`
-      : '/ai-edit-guide';
 
   const loadAll = useCallback(async () => {
     try {
@@ -198,25 +195,62 @@ export function AiEditSection({
     }
   };
 
+  // 管理人がそのまま自分の AI に貼る「接続メッセージ」1ブロック。
+  // 実プロジェクトID入りのベースURLとガイドURLを含み、キーの平文は
+  // 発行直後だけ差し込む（それ以外はプレースホルダ表示）。
+  const connectionMessage =
+    typeof window !== 'undefined'
+      ? buildAiConnectionMessage({
+          origin: window.location.origin,
+          eventId,
+          key: issuedKey,
+        })
+      : null;
+
+  const handleCopyMessage = async () => {
+    if (!connectionMessage) return;
+    try {
+      await navigator.clipboard.writeText(connectionMessage);
+      setMessageCopied(true);
+      window.setTimeout(() => setMessageCopied(false), 2000);
+    } catch {
+      // コピーできない環境では表示から手動でコピーしてもらう
+    }
+  };
+
   return (
     <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
-      <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 0 }}>
-        {adminText(locale, 'aiEditNote')}
-      </p>
-
-      <div style={{ marginBottom: 16 }}>
-        <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-          {adminText(locale, 'aiEditGuideLabel')}
-        </span>
-        <a
-          href={guideUrl}
-          target="_blank"
-          rel="noreferrer"
-          style={{ fontSize: 13.5, fontWeight: 600, color: VIOLET, wordBreak: 'break-all' }}
-        >
-          {guideUrl}
-        </a>
-      </div>
+      {connectionMessage && (
+        <div style={{ marginBottom: 16 }}>
+          <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+            {adminText(locale, 'aiEditConnectMessageLabel')}
+          </span>
+          <pre
+            style={{
+              fontSize: 12.5,
+              lineHeight: 1.7,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              backgroundColor: '#ffffff',
+              border: `1px solid ${ADMIN_CARD_BORDER}`,
+              borderRadius: 8,
+              padding: '10px 12px',
+              marginTop: 6,
+              fontFamily: 'inherit',
+            }}
+          >
+            {connectionMessage}
+          </pre>
+          <button
+            onClick={() => void handleCopyMessage()}
+            style={{ ...smallButtonStyle, marginTop: 10 }}
+          >
+            {messageCopied
+              ? adminText(locale, 'aiEditCopied')
+              : adminText(locale, 'aiEditCopyMessageButton')}
+          </button>
+        </div>
+      )}
 
       <label style={labelStyle}>
         {adminText(locale, 'aiEditLabelLabel')}
