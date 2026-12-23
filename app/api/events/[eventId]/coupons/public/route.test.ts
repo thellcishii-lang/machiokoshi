@@ -46,6 +46,7 @@ function coupon(overrides: Record<string, unknown>) {
     descriptionI18n: {},
     keywords: [],
     active: true,
+    imageUrl: null,
     ...overrides,
   };
 }
@@ -61,7 +62,12 @@ beforeEach(() => {
   mocks.getEvent.mockResolvedValue({ defaultLocale: 'ja' });
   mocks.listBillingSuspendedExhibitorIds.mockResolvedValue(new Set<string>());
   mocks.listCoupons.mockResolvedValue([
-    coupon({ id: 'coupon-1', exhibitorId: 'shop-1', title: '通常クーポン' }),
+    coupon({
+      id: 'coupon-1',
+      exhibitorId: 'shop-1',
+      title: '通常クーポン',
+      imageUrl: 'https://example.com/c1.jpg',
+    }),
     coupon({ id: 'coupon-2', exhibitorId: 'shop-2', title: '停止店のクーポン' }),
     coupon({ id: 'coupon-3', exhibitorId: 'shop-1', title: '無効クーポン', active: false }),
   ]);
@@ -75,6 +81,19 @@ describe('GET /api/events/[eventId]/coupons/public', () => {
     expect(body.coupons.map((c: { id: string }) => c.id)).toEqual([
       'coupon-1',
       'coupon-2',
+    ]);
+  });
+
+  it('クーポン画像（imageUrl）をそのまま返す', async () => {
+    const response = await callGet();
+    const body = await response.json();
+    expect(
+      body.coupons.map(
+        (c: { id: string; imageUrl: string | null }) => [c.id, c.imageUrl],
+      ),
+    ).toEqual([
+      ['coupon-1', 'https://example.com/c1.jpg'],
+      ['coupon-2', null],
     ]);
   });
 

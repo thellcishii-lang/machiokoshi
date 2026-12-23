@@ -16,5 +16,5 @@ export async function GET(
   { params }: { params: Promise<{ eventId: string }> }
 ) {
   const { eventId } = await params;
-  return eventManifestResponse(eventId);
+  return eventManifestResponse(eventId, 'visitor');
 }

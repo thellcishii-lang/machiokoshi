@@ -63,3 +63,44 @@ describe('buildEventManifest', () => {
     expect(manifest.icons).toEqual(DEFAULT_ICONS);
   });
 });
+
+describe('buildEventManifest（入り口ごとの出し分け）', () => {
+  it('参加店: start_url は参加店画面、名前はプロジェクト名｜参加店画面', async () => {
+    mocks.getEvent.mockResolvedValue({ name: 'テスト町', appIconUrl: null });
+    const manifest = await buildEventManifest(EVENT_ID, 'shop');
+    expect(manifest.name).toBe('テスト町｜参加店画面');
+    expect(manifest.short_name).toBe('テスト町');
+    expect(manifest.start_url).toBe(`/e/${EVENT_ID}/shop`);
+    expect(manifest.scope).toBe(`/e/${EVENT_ID}/shop`);
+    expect(manifest.id).toBe(`/e/${EVENT_ID}/shop`);
+    expect(manifest.icons).toEqual(DEFAULT_ICONS);
+  });
+
+  it('管理画面: start_url は管理画面トップ、名前はプロジェクト名｜管理画面', async () => {
+    mocks.getEvent.mockResolvedValue({ name: 'テスト町', appIconUrl: null });
+    const manifest = await buildEventManifest(EVENT_ID, 'admin');
+    expect(manifest.name).toBe('テスト町｜管理画面');
+    expect(manifest.start_url).toBe(`/event-admin/${EVENT_ID}`);
+    expect(manifest.scope).toBe(`/event-admin/${EVENT_ID}`);
+  });
+
+  it('アイコン設定済み: どの入り口でもその画像を指す', async () => {
+    mocks.getEvent.mockResolvedValue({ name: 'テスト町', appIconUrl: CUSTOM_ICON });
+    for (const variant of ['visitor', 'shop', 'admin'] as const) {
+      const manifest = await buildEventManifest(EVENT_ID, variant);
+      expect(manifest.icons).toEqual([
+        { src: CUSTOM_ICON, sizes: '512x512', purpose: 'any' },
+      ]);
+    }
+  });
+
+  it('プロジェクトが取れない: 入り口ごとの汎用名で返す', async () => {
+    mocks.getEvent.mockResolvedValue(null);
+    const shop = await buildEventManifest(EVENT_ID, 'shop');
+    expect(shop.name).toBe('参加店画面');
+    expect(shop.short_name).toBe('参加店');
+    const admin = await buildEventManifest(EVENT_ID, 'admin');
+    expect(admin.name).toBe('管理画面');
+    expect(admin.short_name).toBe('管理画面');
+  });
+});

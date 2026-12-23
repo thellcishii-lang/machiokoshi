@@ -34,6 +34,8 @@ export interface ShopLpCoupon {
   id: string;
   title: string;
   description: string;
+  /** クーポン画像。未設定・旧データは null/未設定 */
+  imageUrl?: string | null;
 }
 
 export interface ShopLpChatInfo {
@@ -464,6 +466,19 @@ export default function ShopLpPageView({
         <section className="lpp-sec lpp-sec--tight">
           <LpReveal>
             <div className="lpp-coupon-card">
+              {firstCoupon.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={firstCoupon.imageUrl}
+                  alt=""
+                  style={{
+                    width: '100%',
+                    borderRadius: 10,
+                    display: 'block',
+                    marginBottom: 10,
+                  }}
+                />
+              )}
               <p className="lpp-coupon-kicker">MACHIOKOSHI COUPON</p>
               <h3 className="lpp-coupon-title">{firstCoupon.title}</h3>
               {pricePair && (
@@ -487,6 +502,19 @@ export default function ShopLpPageView({
           {extraCoupons.map((coupon) => (
             <LpReveal key={coupon.id}>
               <div className="lpp-coupon-extra">
+                {coupon.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={coupon.imageUrl}
+                    alt=""
+                    style={{
+                      width: '100%',
+                      borderRadius: 10,
+                      display: 'block',
+                      marginBottom: 10,
+                    }}
+                  />
+                )}
                 <h3 className="lpp-coupon-extra-title">{coupon.title}</h3>
                 {coupon.description && (
                   <p className="lpp-coupon-extra-desc">{coupon.description}</p>

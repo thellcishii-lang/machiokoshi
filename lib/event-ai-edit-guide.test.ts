@@ -5,6 +5,7 @@ import {
   aiEditEndpoints,
   buildAiConnectionMessage,
   buildAiEditGuide,
+  buildExhibitorAiConnectionMessage,
 } from './event-ai-edit-guide';
 
 describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
@@ -142,5 +143,29 @@ describe('event-ai-edit-guide', () => {
     expect(guide).toContain('返信せずに残してください');
     expect(guide).toContain('そのまま管理人が管理画面で対応します');
     expect(guide).toContain('サイトの情報に無いことは推測で答えないでください');
+  });
+});
+
+describe('buildExhibitorAiConnectionMessage', () => {
+  it('参加店向けに発見入口・ガイドURL・キーを含む', () => {
+    const message = buildExhibitorAiConnectionMessage({
+      origin: 'https://example.com/',
+      kind: 'shop',
+      key: 'test-key',
+    });
+    expect(message).toContain('Push-taro 町おこし');
+    expect(message).toContain('https://example.com/ai-edit-guide');
+    expect(message).toContain('https://example.com/api/ai/v1/me');
+    expect(message).toContain('X-AI-Key: test-key');
+  });
+
+  it('キーが無ければプレースホルダになる', () => {
+    const message = buildExhibitorAiConnectionMessage({
+      origin: 'https://example.com',
+      kind: 'advertiser',
+      key: null,
+    });
+    expect(message).toContain('私の広告');
+    expect(message).toContain('＜自分の画面で発行したキー＞');
   });
 });
