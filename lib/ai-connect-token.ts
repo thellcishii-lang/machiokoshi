@@ -1,24 +1,25 @@
 // lib/ai-connect-token.ts
-// AI連携URL（/ai-connect/{token}）の1回限りトークン基盤。
+// AI連携URL（/ai-connect/{token}）のトークン基盤（DX-taro と同じ入口）。
 //
-// 仕様（2026-12-24 石井さん指定）:
-// - 連携URLは「1度だけ開けるリンク」で、発行から24時間で期限切れ。
-//   AI が最初に開いた1回で、説明・ベースURL・キーの全てを渡す。
-//   2回目以降・期限切れ・失効済みは、理由を区別しない同じ404。
-// - URLに入るのは生キーではなく、キーとは別の1回限りトークン。
-//   トークンは「種別.プロジェクトID.キーID.秘密」の形で、秘密部分の
-//   ハッシュ（connectTokenHash）だけをキーのドキュメントに保存する。
-//   種別・プロジェクトID・キーIDは場所を示すだけの値（秘密ではない）
-//   ため、コレクショングループ検索や索引追加なしに、対象ドキュメント
-//   へ直接辿れる。
+// 仕様（2026-12-24 石井さん指定、Dola 接続確認に基づく）:
+// - 連携URL自体が API ベースURL。続きにパス（/setup-status 等）を
+//   付けて叩く形で、認証ヘッダーは不要（URL自体が鍵。サーバー側で
+//   キーを復号して内部APIへ中継する）。
+// - ページ本文は最初に開いてから30分以内なら何度でも開ける。30分を
+//   過ぎると本文は表示されなくなるが、ベースURLでの接続はキーが
+//   失効するまで使える。発行から24時間以内に一度も開かれなければ
+//   期限切れ（理由を区別しない同じ404）。
+// - URLに入るのは生キーではなく、キーとは別のトークン。トークンは
+//   ドットの無い base64url 1文字列（種別・プロジェクトID・キーID・
+//   秘密を包む）で、秘密部分のハッシュ（connectTokenHash）だけを
+//   キーのドキュメントに保存する。場所を示す値が入っているため、
+//   索引追加なしに対象ドキュメントへ直接辿れる。旧形式（ドット区切り）
+//   も読み取りだけ受け付ける。
 // - キー平文はサーバーに保存しない。代わりに、トークンの秘密部分から
 //   導いた鍵で暗号化したキー（connectKeyCipher、AES-256-GCM）だけを
-//   保存する。DBだけが漏れても秘密部分が無ければ復号できず、URLだけ
-//   が消費後に漏れても、暗号文は消費時に消えているためキーは取り出せ
-//   ない。開いた瞬間に復号してキーを見せ、同じトランザクションで
-//   消費済み（connectConsumedAt）にして暗号文を消す。
-// - 消費はトランザクション内の判定＋更新で行い、同時アクセスでも
-//   1回だけ成功する。
+//   保存する。DBだけが漏れても秘密部分が無ければ復号できない。
+// - 最初に開いた時刻（connectOpenedAt）はトランザクションで1回だけ
+//   記録する（30分の本文表示猶予の起点）。
 import {
   createCipheriv,
   createDecipheriv,
@@ -28,8 +29,11 @@ import {
 } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 
-/** 連携URLの有効期間（発行から24時間）。 */
+/** 連携URLを最初に開くまでの有効期間（発行から24時間）。 */
 export const AI_CONNECT_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** ページ本文を表示する猶予（最初に開いてから30分）。 */
+export const AI_CONNECT_PAGE_WINDOW_MS = 30 * 60 * 1000;
 
 export type AiConnectKind = 'organizer' | 'exhibitor';
 
@@ -38,6 +42,8 @@ export interface AiConnectTokenFields {
   connectTokenHash: string;
   connectKeyCipher: string;
   connectExpiresAt: Date;
+  connectOpenedAt: null;
+  /** 旧仕様（1回限り）の残置項目。新規発行では常に null。 */
   connectConsumedAt: null;
 }
 
@@ -57,21 +63,28 @@ export interface ParsedAiConnectToken {
   secret: string;
 }
 
-export interface ConsumedAiConnectToken {
+export interface OpenedAiConnectToken {
   kind: AiConnectKind;
   eventId: string;
   keyId: string;
-  /** 復号したキー平文（この1回の応答でのみ見せる）。 */
+  /** 復号したキー平文（本文表示猶予内と内部中継でのみ使う）。 */
   key: string;
+  /** 最初に開いた時刻（30分の本文表示猶予の起点）。 */
+  openedAt: Date;
+  /** ページ本文（キー入り）を表示してよい期間内か。 */
+  bodyVisible: boolean;
   /**
    * 参加店・協賛の区別（kind が 'exhibitor' のときだけ）。
    * 連携URLの本文（接続メッセージ）の文面を参加店用／協賛用に
-   * 出し分けるために、消費と同じトランザクションで参加店ドキュ
+   * 出し分けるために、同じトランザクションで参加店ドキュ
    * メントの kind を読む。読めない場合は 'shop'（旧ドキュメントの
    * 既定と同じ）。
    */
   exhibitorKind?: 'shop' | 'advertiser';
 }
+
+/** 旧名の互換エイリアス。 */
+export type ConsumedAiConnectToken = OpenedAiConnectToken;
 
 function sha256(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
@@ -123,7 +136,7 @@ export function decryptAiConnectKey(
 }
 
 /**
- * 発行直後のキーに対する1回限りトークンを生成する（純粋関数）。
+ * 発行直後のキーに対する連携トークンを生成する（純粋関数）。
  * 戻り値の token は一度だけ画面へ出し、保存するのは fields だけ。
  */
 export function createAiConnectToken(input: {
@@ -136,12 +149,16 @@ export function createAiConnectToken(input: {
   const now = input.now ?? new Date();
   const secret = randomBytes(32).toString('base64url');
   const expiresAt = new Date(now.getTime() + AI_CONNECT_TOKEN_TTL_MS);
-  const token = [
-    input.kind === 'organizer' ? 'o' : 's',
-    Buffer.from(input.eventId, 'utf8').toString('base64url'),
-    input.keyId,
-    secret,
-  ].join('.');
+  // ドットの無い1文字列にする（リンク解析で切れない形。DX-taro と同じ）。
+  const token = Buffer.from(
+    JSON.stringify([
+      input.kind === 'organizer' ? 'o' : 's',
+      input.eventId,
+      input.keyId,
+      secret,
+    ]),
+    'utf8',
+  ).toString('base64url');
   return {
     token,
     expiresAt: expiresAt.toISOString(),
@@ -149,6 +166,7 @@ export function createAiConnectToken(input: {
       connectTokenHash: aiConnectTokenHash(secret),
       connectKeyCipher: encryptKey(secret, input.key),
       connectExpiresAt: expiresAt,
+      connectOpenedAt: null,
       connectConsumedAt: null,
     },
   };
@@ -159,7 +177,37 @@ export function parseAiConnectToken(
   raw: string | null | undefined,
 ): ParsedAiConnectToken | null {
   const token = typeof raw === 'string' ? raw.trim() : '';
-  if (!token || token.length > 400 || /\s/.test(token)) return null;
+  if (!token || token.length > 600 || /\s/.test(token)) return null;
+  // 新形式: ドットの無い base64url 1文字列（JSON 配列を包む）。
+  if (!token.includes('.')) {
+    if (!/^[A-Za-z0-9_-]+$/.test(token)) return null;
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(decoded) || decoded.length !== 4) return null;
+    const [kindPart, eventId, keyId, secret] = decoded as unknown[];
+    if (kindPart !== 'o' && kindPart !== 's') return null;
+    if (typeof eventId !== 'string' || typeof keyId !== 'string' || typeof secret !== 'string') return null;
+    if (!/^aikey_[0-9a-f]{18}$/.test(keyId)) return null;
+    if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) return null;
+    if (!eventId || eventId.length > 200 || eventId.includes('/')) return null;
+    // 正規形だけ受ける（同じ内容の別表記を弾く）。
+    const canonical = Buffer.from(
+      JSON.stringify([kindPart, eventId, keyId, secret]),
+      'utf8',
+    ).toString('base64url');
+    if (canonical !== token) return null;
+    return {
+      kind: kindPart === 'o' ? 'organizer' : 'exhibitor',
+      eventId,
+      keyId,
+      secret,
+    };
+  }
+  // 旧形式（ドット区切り）: 発行済みURLの読み取り互換だけ残す。
   const parts = token.split('.');
   if (parts.length !== 4) return null;
   const [kindPart, eventPart, keyId, secret] = parts;
@@ -172,8 +220,6 @@ export function parseAiConnectToken(
   } catch {
     return null;
   }
-  // プロジェクトIDはドキュメントIDとして安全な形だけ受ける
-  // （スラッシュや空・長すぎる値は場所として使わない）。
   if (
     !eventId ||
     eventId.length > 200 ||
@@ -206,20 +252,24 @@ function toDate(value: unknown): Date | null {
 
 /**
  * キーのドキュメントに対して、提示された秘密部分で連携URLを
- * 開けるかを判定する（純粋関数）。開ける場合だけ復号したキーを返す。
- * 失効済み・消費済み・期限切れ・ハッシュ不一致・暗号文なしは
- * すべて null（理由を区別しない）。
+ * 使えるかを判定する（純粋関数）。使える場合だけ復号したキーと
+ * 最初に開いた時刻（未開封なら null）を返す。
+ * 失効済み・未開封のまま24時間経過・ハッシュ不一致・暗号文なしは
+ * すべて null（理由を区別しない）。一度開いた後は、本文表示猶予
+ * （30分）を過ぎてもベースURLでの接続は失効まで使える。
  */
 export function evaluateAiConnectAccess(
   data: FirebaseFirestore.DocumentData | undefined,
   secret: string,
   now: Date = new Date(),
-): string | null {
+): { key: string; openedAt: Date | null } | null {
   if (!data) return null;
   if (data.revokedAt) return null;
-  if (data.connectConsumedAt) return null;
-  const expiresAt = toDate(data.connectExpiresAt);
-  if (!expiresAt || expiresAt.getTime() <= now.getTime()) return null;
+  const openedAt = toDate(data.connectOpenedAt);
+  if (!openedAt) {
+    const expiresAt = toDate(data.connectExpiresAt);
+    if (!expiresAt || expiresAt.getTime() <= now.getTime()) return null;
+  }
   const storedHash =
     typeof data.connectTokenHash === 'string' ? data.connectTokenHash : '';
   const presentedHash = aiConnectTokenHash(secret);
@@ -231,7 +281,9 @@ export function evaluateAiConnectAccess(
   const cipherText =
     typeof data.connectKeyCipher === 'string' ? data.connectKeyCipher : '';
   if (!cipherText) return null;
-  return decryptAiConnectKey(secret, cipherText);
+  const key = decryptAiConnectKey(secret, cipherText);
+  if (!key) return null;
+  return { key, openedAt };
 }
 
 const COLLECTION_BY_KIND: Record<AiConnectKind, string> = {
@@ -240,15 +292,16 @@ const COLLECTION_BY_KIND: Record<AiConnectKind, string> = {
 };
 
 /**
- * 連携URLのトークンを消費する。判定と消費済み記録＋暗号文削除を
- * 1つのトランザクションで行うため、同時アクセスでも成功は1回だけ。
- * 成功した場合だけ、復号したキー平文を返す。
+ * 連携URLのトークンを開く（ページ表示・API中継の共通入口）。
+ * 最初に開いた時刻はトランザクションで1回だけ記録し、本文表示
+ * 猶予（最初に開いてから30分）の判定に使う。猶予を過ぎても
+ * ベースURLでの接続はキーが失効するまで使えるため、暗号文は消さない。
  */
-export async function consumeAiConnectToken(
+export async function openAiConnectToken(
   db: Firestore,
   rawToken: string | null | undefined,
   now: Date = new Date(),
-): Promise<ConsumedAiConnectToken | null> {
+): Promise<OpenedAiConnectToken | null> {
   const parsed = parseAiConnectToken(rawToken);
   if (!parsed) return null;
   const ref = db
@@ -260,11 +313,9 @@ export async function consumeAiConnectToken(
     const snap = await transaction.get(ref);
     if (!snap.exists) return null;
     const data = snap.data();
-    const key = evaluateAiConnectAccess(data, parsed.secret, now);
-    if (!key) return null;
-    // 参加店・協賛は、本文の文面（「私のお店」／「私の広告」）を
-    // 出し分けるため、消費前に参加店ドキュメントの kind も読む
-    // （トランザクション内なので読みは書きより先に行う）。
+    const access = evaluateAiConnectAccess(data, parsed.secret, now);
+    if (!access) return null;
+    const openedAt = access.openedAt ?? now;
     let exhibitorKind: 'shop' | 'advertiser' | undefined;
     if (parsed.kind === 'exhibitor') {
       exhibitorKind = 'shop';
@@ -283,16 +334,21 @@ export async function consumeAiConnectToken(
         }
       }
     }
-    transaction.update(ref, {
-      connectConsumedAt: now,
-      connectKeyCipher: null,
-    });
+    if (!access.openedAt) {
+      transaction.update(ref, { connectOpenedAt: now });
+    }
     return {
       kind: parsed.kind,
       eventId: parsed.eventId,
       keyId: parsed.keyId,
-      key,
+      key: access.key,
+      openedAt,
+      bodyVisible:
+        now.getTime() - openedAt.getTime() < AI_CONNECT_PAGE_WINDOW_MS,
       ...(exhibitorKind ? { exhibitorKind } : {}),
     };
   });
 }
+
+/** 旧名の互換エイリアス（消費はしない）。 */
+export const consumeAiConnectToken = openAiConnectToken;

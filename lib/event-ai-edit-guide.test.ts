@@ -10,7 +10,7 @@ import {
   wrapAiConnectPageHtml,
 } from './event-ai-edit-guide';
 
-describe('buildAiConnectionMessage（連携URLの本文＝接続メッセージそのまま）', () => {
+describe('buildAiConnectionMessage（連携URLの本文）', () => {
   it('実プロジェクトID入りのベースURL・ガイドURL・キーが1つの文に入る', () => {
     const message = buildAiConnectionMessage({
       origin: 'https://example.com/',
@@ -33,6 +33,27 @@ describe('buildAiConnectionMessage（連携URLの本文＝接続メッセージ�
   });
 
 
+  it('連携URL形式ではURL自体がベースURLで、ヘッダー不要・30分猶予が入る', () => {
+    const connectUrl = 'https://example.com/ai-connect/TOKEN';
+    const message = buildAiConnectionMessage({
+      origin: 'https://example.com',
+      eventId: 'proj-1',
+      key: 'ai-key-123',
+      connectUrl,
+    });
+    expect(message).toContain('接続できています');
+    expect(message).toContain(`- APIベースURL: ${connectUrl}`);
+    expect(message).toContain('認証ヘッダーは不要です（URL自体が鍵です）');
+    expect(message).toContain(`GET ${connectUrl}/setup-status`);
+    expect(message).toContain(`${connectUrl}/summary`);
+    // ヘッダー形式の代替も併記する
+    expect(message).toContain(
+      'APIベースURL https://example.com/api/ai/v1/events/proj-1 に認証ヘッダー X-AI-Key: ai-key-123',
+    );
+    expect(message).toContain('最初に開いてから30分以内なら何度でも開けます');
+    expect(message).toContain('キーが失効するまで使えます');
+  });
+
   it('プロジェクトIDはURLエンコードされる', () => {
     const message = buildAiConnectionMessage({
       origin: 'https://example.com',
@@ -44,7 +65,9 @@ describe('buildAiConnectionMessage（連携URLの本文＝接続メッセージ�
 
   it('ガイドの接続方法は連携URLページのベースURLを正とし、実在地名を含まない', () => {
     const guide = buildAiEditGuide('https://example.com');
-    expect(guide).toContain('連携URLのページに書かれた API のベースURL');
+    expect(guide).toContain('連携URL自体が API のベースURL');
+    expect(guide).toContain('認証ヘッダーは不要です');
+    expect(guide).toContain('30分以内なら何度でも開けます');
     expect(guide).toContain('推測・組み立て直さないでください');
     expect(guide).toContain('404');
     expect(guide).not.toContain('管理人に確認してください');

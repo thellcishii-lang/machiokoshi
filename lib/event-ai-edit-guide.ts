@@ -8,17 +8,15 @@
 // 渡すだけでよい（2026-12-24 石井さん: 「一つのURL渡すと、これらが
 // 全て入ってる感じがいいよね。キー発行で、URLがでる。そこに説明やら、
 // キーやら全てはいる。主催者はキー発行して、そのURLコピーして出す
-// だけ」。同日追加: 連携URLは1度だけ開けるリンクで、発行から24時間
-// で期限切れ）。
-// 連携URLを開くと返るのは、同日朝に接続メッセージの貼り付けで実際に
-// 接続できた文面（buildAiConnectionMessage。ガイドURL・実プロジェクト
-// ID入りのベースURL・実キー・setup-status の最初の一手・ガイド付き
-// セットアップの指示）そのままだけ（2026-12-24 石井さん: 連携URLの
-// ページにガイド全文や見出しを足した書き方では伝わらなかったため、
-// 「そこを直して」。余分な見出し・説明・ガイド全文は付けない）。
-// 参加店・協賛も同じで、buildExhibitorAiConnectionMessage そのまま。
+// だけ」）。
+// 入口は DX-taro と同じ形（2026-12-24 石井さん「向こうは30分の猶予
+// 開けたから、それも足して」）: 連携URL自体が API ベースURLで、続きに
+// パスを付けて叩く（認証ヘッダー不要）。ページ本文は最初に開いてから
+// 30分以内なら何度でも開け、30分を過ぎると本文は表示されなくなるが
+// ベースURLでの接続はキーが失効するまで使える。ヘッダーを付けられる
+// 環境向けに、従来のベースURL＋キーの形も本文に併記する。
 // ガイドは公開ページ（/ai-edit-guide）で text/plain の Markdown として
-// 配る。キー自体は載せない（キーは連携URLを開いた1回だけ見える）。
+// 配る。キー自体は載せない。
 // AI取説（機種別マニュアル）と同じ渡し方。
 
 /** AI側 API のエンドポイント一覧を origin とプロジェクトIDから組み立てる。 */
@@ -76,9 +74,10 @@ export function buildAiEditGuide(origin: string): string {
 
 ## 接続方法
 
-- すべてのリクエストに、ヘッダ \`X-AI-Key: ＜管理人から受け取ったAI編集キー＞\` を付けてください。
-- 接続先は、管理人から受け取った連携URLのページに書かれた API のベースURLをそのまま使ってください。ベースURLには実プロジェクトIDが入っています。このガイド中の URL の \`{eventId}\` は、そのベースURLのプロジェクトID部分にあたります（ガイドのURLは全プロジェクト共通の汎用版です）。
-- プロジェクトIDやベースURLを推測・組み立て直さないでください。IDが違うと 404（プロジェクトが見つかりません）になります。連携URLが手元に無い、またはベースURLが分からない場合は、管理人に管理画面（AI設定）で「AI連携URLを発行する」から新しい連携URLを発行して、コピーして渡してもらってください。連携URLは1度だけ開けるリンク（発行から24時間で期限切れ）なので、開いたページの内容（ベースURLとキー）はこの会話の中で保持してください。
+- 接続は2つの形があります。どちらも同じAPIです。
+  - **連携URL形式（基本）**: 管理人から受け取った連携URL自体が API のベースURLです。その続きにパスを付けて叩いてください（例: 連携URL + \`/setup-status\`）。認証ヘッダーは不要です（URL自体が鍵です）。このガイド中の URL の \`/api/ai/v1/events/{eventId}/\` より後ろ（\`setup-status\`、\`site-settings\` など）を、連携URLの続きに付けてください。現状まとめ（ガイドのベースURLそのもの）は連携URL + \`/summary\` です。
+  - **ヘッダー形式**: ヘッダーを付けられる環境では、連携URLのページに書かれた API のベースURL（実プロジェクトID入り）に、すべてのリクエストでヘッダ \`X-AI-Key: ＜AI編集キー＞\` を付けて叩いても同じです。このガイド中の URL の \`{eventId}\` は、そのベースURLのプロジェクトID部分にあたります（ガイドのURLは全プロジェクト共通の汎用版です）。
+- プロジェクトIDやベースURLを推測・組み立て直さないでください。IDが違うと 404（プロジェクトが見つかりません）になります。連携URLが手元に無い、またはベースURLが分からない場合は、管理人に管理画面（AI設定）で「AI連携URLを発行する」から新しい連携URLを発行して、コピーして渡してもらってください。連携URLのページ本文は最初に開いてから30分以内なら何度でも開けます。30分を過ぎると本文は表示されなくなりますが、ベースURLでの接続はキーが失効するまで使えます。ベースURLはこの会話の中で保持してください。
 - リクエスト・レスポンスは JSON です（このガイドだけはテキストです）。
 - まずは現状まとめ（GET ${ep.summary}）を取得して、プロジェクトの状態と各コンテンツの件数、参加店の一覧を把握してから編集してください。
 - 接続できたら、まず管理人に挨拶してください。設定や運営のほとんどは、このガイドの範囲でAI側から代わりに行えます。管理人には「必要なことを答えてくださいね」という形で、やりたいことを言葉で伝えてもらうだけでよいと案内してください。
@@ -215,25 +214,54 @@ LPスロットのルール:
 
 /**
  * 連携URL（/ai-connect/{token}）を開いたときに返す本文（純粋関数）。
- * 2026-12-24 朝に接続メッセージの貼り付けで実際に接続できた文面
- * そのままで、APIのベースURL（実プロジェクトID入り）・接続ガイドの
- * URL・実キー・setup-status の最初の一手・ガイド付きセットアップの
- * 指示を1つの文にまとめる。AI はガイドを自分で読みに行く。
- * 連携URLのページにはこの文だけを返し、見出し・説明・ガイド全文は
- * 足さない（2026-12-24 石井さん指定）。
- * キー（平文）はトークン消費の1回だけ差し込めるため、key は必須。
+ * DX-taro と同じ入口の文面: 接続できていること、ガイドURL、
+ * APIベースURL＝連携URL自体（続きにパス、ヘッダー不要）、最初の一手
+ * （GET {連携URL}/setup-status）、ヘッダー形式の代替（従来ベースURL＋
+ * 実キー）、ガイド付きセットアップの指示、30分の本文表示猶予の注意。
+ * connectUrl が無い場合は従来の接続メッセージ（ヘッダー形式のみ）。
  */
 export function buildAiConnectionMessage(input: {
   origin: string;
   eventId: string;
   key: string;
+  connectUrl?: string;
+  /**
+   * 現在の状態（セットアップ状況の要約など）。本文の頭に入れる:
+   * 続きのパスを叩けない AI でも、開くだけで現状が分かる形
+   * （DX-taro の教訓、2026-12-24）。
+   */
+  currentState?: string[];
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
   const ep = aiEditEndpoints(root, input.eventId);
   const base = ep.summary;
   const keyPart = input.key;
+  if (!input.connectUrl) {
+    return [
+      '私のプロジェクト（Push-taro 町おこし）の特設サイトづくりと編集をお願いします。',
+      '',
+      'まず、次の「AI編集 接続ガイド」を読んで、接続方法とルールを把握してください。',
+      guideUrl,
+      '',
+      '接続に使う情報は次のとおりです。',
+      `- プロジェクトID: ${input.eventId}`,
+      `- APIのベースURL: ${base}`,
+      `- AI編集キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
+      '',
+      'ベースURLには私のプロジェクトIDが入っています。ガイド中の {eventId} はこのベースURLのプロジェクトID部分です。プロジェクトIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
+      `ガイドを読んだら、まずセットアップ状況（GET ${ep.setupStatus}、ヘッダ「X-AI-Key」付き）を取得して、どこまで出来ていて何が残っているかを把握してください。`,
+      'そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、私に1つずつ質問して進めてください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
+      '進め方や内容でわからないことがあれば、私に聞いてください。',
+    ].join('\n');
+  }
+  const connectUrl = input.connectUrl.replace(/\/+$/, '');
   return [
+    '接続できています。Push-taro 町おこし AI窓口につながりました。',
+    ...(input.currentState && input.currentState.length > 0
+      ? ['', '現在の状態:', ...input.currentState.map((line) => `- ${line}`)]
+      : []),
+    '',
     '私のプロジェクト（Push-taro 町おこし）の特設サイトづくりと編集をお願いします。',
     '',
     'まず、次の「AI編集 接続ガイド」を読んで、接続方法とルールを把握してください。',
@@ -241,22 +269,27 @@ export function buildAiConnectionMessage(input: {
     '',
     '接続に使う情報は次のとおりです。',
     `- プロジェクトID: ${input.eventId}`,
-    `- APIのベースURL: ${base}`,
-    `- AI編集キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
+    `- APIベースURL: ${connectUrl}`,
     '',
-    'ベースURLには私のプロジェクトIDが入っています。ガイド中の {eventId} はこのベースURLのプロジェクトID部分です。プロジェクトIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
-    `ガイドを読んだら、まずセットアップ状況（GET ${ep.setupStatus}、ヘッダ「X-AI-Key」付き）を取得して、どこまで出来ていて何が残っているかを把握してください。`,
+    'このベースURLの続きにパスを付けて叩いてください。認証ヘッダーは不要です（URL自体が鍵です）。',
+    `まず GET ${connectUrl}/setup-status を叩いて、セットアップ状況（どこまで出来ていて何が残っているか）を確認してください。`,
+    'ガイド中のURLの /api/ai/v1/events/{eventId}/ より後ろ（setup-status、site-settings など）を、このベースURLの続きに付けてください。現状まとめは ' + `${connectUrl}/summary` + ' です。プロジェクトIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
+    '',
+    `ヘッダーを付けられる環境では、代わりに APIベースURL ${base} に認証ヘッダー X-AI-Key: ${keyPart} を付けて叩いても同じです。`,
+    '',
     'そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、私に1つずつ質問して進めてください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
     '進め方や内容でわからないことがあれば、私に聞いてください。',
+    '',
+    '※このAI連携URLは、最初に開いてから30分以内なら何度でも開けます。上のAPIベースURLを控えてください。30分を過ぎるとこの本文は表示されなくなりますが、ベースURLでの接続はキーが失効するまで使えます。',
   ].join('\n');
 }
 
 /**
  * 発行時に画面へ出す「連携URL」を組み立てる（純粋関数）。
- * {origin}/ai-connect/{token} の形で、1回限り・24時間期限の
- * トークン（lib/ai-connect-token.ts）がパスに入る。生キーは入らない。
- * 管理人はこれをコピーして自分の AI に渡すだけでよく、AI が開くと
- * 接続メッセージ（buildAiConnectionMessage）そのままが返る。開けるのは1度だけなので、キーと同じ扱いにする。
+ * {origin}/ai-connect/{token} の形で、トークン
+ * （lib/ai-connect-token.ts）がパスに入る。生キーは入らない。
+ * 管理人はこれをコピーして自分の AI に渡すだけでよく、このURL自体が
+ * API ベースURLになる。キーと同じ扱いにする。
  */
 export function buildAiConnectUrl(origin: string, token: string): string {
   const root = origin.replace(/\/+$/, '');
@@ -268,20 +301,49 @@ export function buildAiConnectUrl(origin: string, token: string): string {
  * 本文（純粋関数）。初詣の buildExhibitorAiConnectionMessage と同じ
  * 作法で、発見入口（/api/ai/v1/me）とガイドURLとキーを1つの文に
  * まとめる。連携URLのページにはこの文だけを返し、見出し・説明は
- * 足さない（2026-12-24 石井さん指定）。キーはトークン消費の1回
- * だけ差し込める。
+ * キーは本文表示猶予（最初に開いてから30分）内だけ差し込める。
  */
 export function buildExhibitorAiConnectionMessage(input: {
   origin: string;
   kind: 'shop' | 'advertiser';
   key: string;
   eventId?: string;
+  connectUrl?: string;
+  /** 現在の状態（本文の頭に入れる。管理人側と同じ理由）。 */
+  currentState?: string[];
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
   const meUrl = `${root}/api/ai/v1/me`;
   const keyPart = input.key;
   const role = input.kind === 'advertiser' ? '広告' : 'お店';
+  if (input.connectUrl) {
+    const connectUrl = input.connectUrl.replace(/\/+$/, '');
+    return [
+      '接続できています。Push-taro 町おこし AI窓口につながりました。',
+      ...(input.currentState && input.currentState.length > 0
+        ? ['', '現在の状態:', ...input.currentState.map((line) => `- ${line}`)]
+        : []),
+      '',
+      `私の${role}（Push-taro 町おこし）のページ編集をお願いします。`,
+      '',
+      'まず、次の「AI編集 接続ガイド」を読んでください。ガイドの後半に「参加店・協賛の自分専用キーで接続した AI へ」という章があるので、その章の接続方法とルールを把握してください。',
+      guideUrl,
+      '',
+      '接続に使う情報は次のとおりです。',
+      ...(input.eventId ? [`- プロジェクトID: ${input.eventId}`] : []),
+      `- APIベースURL: ${connectUrl}`,
+      '',
+      'このベースURLの続きにパスを付けて叩いてください。認証ヘッダーは不要です（URL自体が鍵です）。',
+      `まず GET ${connectUrl}/me を叩いて、私のお店・会社の情報を確認してください。以後のAPIも同じく、ベースURLの続きにパスを付けてください。`,
+      '',
+      `ヘッダーを付けられる環境では、代わりに ${meUrl} に認証ヘッダー X-AI-Key: ${keyPart} を付けて叩いても同じです。`,
+      '',
+      'このキーでできるのは、私のお店・会社の情報の編集だけです。進め方や内容でわからないことがあれば、私に聞いてください。',
+      '',
+      '※このAI連携URLは、最初に開いてから30分以内なら何度でも開けます。上のAPIベースURLを控えてください。30分を過ぎるとこの本文は表示されなくなりますが、ベースURLでの接続はキーが失効するまで使えます。',
+    ].join('\n');
+  }
   return [
     `私の${role}（Push-taro 町おこし）のページ編集をお願いします。`,
     '',

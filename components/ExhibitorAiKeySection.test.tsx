@@ -81,7 +81,7 @@ describe('ExhibitorAiKeySection', () => {
     expect(container.textContent).toContain('AIへの連携URL');
     expect(container.textContent).toContain('/ai-connect/o.cHJvai0x.aikey_0123456789abcdef01.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     expect(container.textContent).toContain(
-      '連携するAIにこのURLをコピーして渡して下さい。連携用URLは1度だけ開けるリンクで、発行から24時間で期限切れになります。コピーしたら表示されなくなります。くれぐれも、他の人には渡さないで下さい。',
+      '連携するAIにこのURLをコピーして渡して下さい。連携用URLは、最初に開いてから30分以内なら何度でも開けます。発行から24時間以内に開いて下さい。コピーしたら表示されなくなります。くれぐれも、他の人には渡さないで下さい。',
     );
     // 接続メッセージや実キーは画面に出さない（連携URLだけ）
     expect(container.textContent).not.toContain('URLを開けないAIには');

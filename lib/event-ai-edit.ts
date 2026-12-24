@@ -52,7 +52,7 @@ export interface AiEditKeySummary {
 export interface AiEditKeyMaterial {
   keyId: string;
   key: string;
-  /** 1回限り・24時間期限の連携URLトークン（発行直後に一度だけ出す）。 */
+  /** 連携URL（本文は最初に開いてから30分表示、発行から24時間以内に開く）トークン（発行直後に一度だけ出す）。 */
   connectToken: string;
   /** 連携URLの期限（ISO文字列）。 */
   connectExpiresAt: string;
@@ -384,9 +384,9 @@ function toIsoString(value: unknown): string | null {
 }
 
 /**
- * AI編集キーを発行する。画面へ出すのは1回限り・24時間期限の
- * 連携URLトークン（connectToken）だけ（キー平文は連携URLを開いた
- * 1回の応答でのみ見え、発行APIの応答には含めない）。
+ * AI編集キーを発行する。画面へ出すのは連携URLトークン
+ * （connectToken）だけ（キー平文は連携URL本文の表示猶予内でのみ
+ * 見え、発行APIの応答には含めない）。
  * ドキュメントにはキーのハッシュと、
  * トークンのハッシュ・暗号化されたキーだけを保存する。
  */
@@ -460,7 +460,7 @@ export async function revokeAiEditKey(
   if (snap.data()?.revokedAt) return true;
   await ref.update({
     revokedAt: FieldValue.serverTimestamp(),
-    // 未消費の連携URLが残っていても開けないよう、暗号化キーも消す。
+    // 連携URLが残っていても使えないよう、暗号化キーも消す。
     connectKeyCipher: null,
   });
   return true;
