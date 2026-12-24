@@ -124,6 +124,27 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     expect(body).toContain('30分以内なら何度でも開けます');
   });
 
+  it('内部ホストで開かれても本文のURLは公開 origin になる', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'organizer',
+      eventId: 'proj-1',
+      keyId: 'aikey_0123456789abcdef01',
+      key: 'organizer-key-plaintext',
+      openedAt: new Date(),
+      bodyVisible: true,
+    });
+    const res = await GET(
+      new Request(`https://0.0.0.0:8080/ai-connect/${organizerToken}`),
+      paramsFor(organizerToken),
+    );
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body).not.toContain('0.0.0.0');
+    expect(body).toContain(
+      'https://machiokoshi--push-taro-machiokoshi.asia-east1.hosted.app/ai-connect/',
+    );
+  });
+
   it('本文表示猶予内の参加店ではお店用の本文が返る', async () => {
     mocks.openAiConnectToken.mockResolvedValue({
       kind: 'exhibitor',

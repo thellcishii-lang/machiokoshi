@@ -29,7 +29,7 @@ import {
   buildExhibitorAiConnectionMessage,
   wrapAiConnectPageHtml,
 } from '@/lib/event-ai-edit-guide';
-import { resolveAppOrigin } from '@/lib/app-origin';
+import { resolveAppOrigin, resolvePublicOrigin } from '@/lib/app-origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -155,11 +155,16 @@ export async function GET(
     return plain('', 200);
   }
 
-  let origin = resolveAppOrigin();
+  // 本文・配布用URLには公開 origin だけを使う。request.url の origin は
+  // App Hosting 内部ホスト（0.0.0.0:8080）になることがあり、そのまま
+  // 出すと AI が接続できない（2026-12-24 実機報告）。
+  const origin = resolvePublicOrigin(request);
+  // 現在の状態の内部取得だけは内部 origin でよい（外部には出ない）。
+  let internalOrigin = resolveAppOrigin();
   try {
-    origin = new URL(request.url).origin;
+    internalOrigin = new URL(request.url).origin;
   } catch {
-    // request.url が読めない場合は公開 origin に倒す
+    // 読めなければ公開 origin で取得する
   }
   const connectUrl = buildAiConnectUrl(origin, token);
 
@@ -171,7 +176,7 @@ export async function GET(
     const currentState =
       opened.kind === 'organizer'
         ? await fetchCurrentState({
-            origin,
+            origin: internalOrigin,
             eventId: opened.eventId,
             key: opened.key,
           })
