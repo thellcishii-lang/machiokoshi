@@ -400,6 +400,19 @@ describe('AI編集キー（発行・照合・失効）', () => {
     expect(await findAiEditKey(db, material.key)).toBeNull();
   });
 
+  it('発行で1回限り・24時間期限の連携トークンが出て、キー平文は保存されない', async () => {
+    const { db, store } = createFakeDb();
+    const now = new Date('2026-12-24T03:00:00Z');
+    const material = await issueAiEditKey(db, EVENT_ID, 'AI', now);
+    expect(material.connectToken).not.toContain(material.key);
+    expect(material.connectExpiresAt).toBe('2026-12-25T03:00:00.000Z');
+    const entry = store.get(keysPath(material.keyId));
+    expect(entry?.data.connectTokenHash).toBeTruthy();
+    expect(entry?.data.connectKeyCipher).toBeTruthy();
+    expect(entry?.data.connectConsumedAt).toBeNull();
+    expect(JSON.stringify(entry?.data)).not.toContain(material.key);
+  });
+
   it('期限切れ（expiresAt が過去）のキーは引けない', async () => {
     const { db, store } = createFakeDb();
     const material = await issueAiEditKey(db, EVENT_ID, 'AI');

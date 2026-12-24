@@ -1,9 +1,11 @@
 // app/api/events/[eventId]/ai-edit-keys/route.ts
 // AI編集キーの発行と一覧（管理人）。
 // このキーは、管理人自身の AI が AI側 API（/api/ai/v1/...）を叩くための
-// 認証情報。平文は発行時（POST）のレスポンスで一度だけ返し、
-// GET ではメタ情報（ラベル・発行日時・最終利用・失効状態）だけを返す
-// （平文・ハッシュは絶対に返さない）。保存はハッシュのみ
+// 認証情報。発行時（POST）のレスポンスで返すのは、1回限り・24時間
+// 期限の連携URLトークンだけ（キー平文は画面へ出さず、AI が連携URLを
+// 開いた1回だけ見える。lib/ai-connect-token.ts）。GET ではメタ情報
+// （ラベル・発行日時・最終利用・失効状態）だけを返す
+// （平文・ハッシュ・トークンは絶対に返さない）。保存はハッシュのみ
 // （lib/event-ai-edit.ts。SNS 投稿キューキーと同じ方式）。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
@@ -40,7 +42,8 @@ export async function POST(
   return NextResponse.json({
     ok: true,
     keyId: material.keyId,
-    key: material.key,
+    connectToken: material.connectToken,
+    connectExpiresAt: material.connectExpiresAt,
   });
 }
 

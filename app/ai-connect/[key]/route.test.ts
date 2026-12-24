@@ -1,51 +1,66 @@
 // app/ai-connect/[key]/route.test.ts
-// AI接続URL（/ai-connect/{key}）:
-// - 有効な管理人キーでは、説明・ベースURL・キーが入ったページが返る
-// - 有効な参加店・協賛キーでは、自分専用の接続ページが返る
-// - 無効・失効済み（照合で引けない）キーは理由を区別しない 404 で、
-//   提示されたキーやプロジェクト情報を本文に漏らさない
+// AI連携URL（/ai-connect/{token}、1回限り・24時間期限）:
+// - トークンの消費に成功した管理人では、説明・ベースURL・キーが
+//   入ったページが返る。参加店・協賛では自分専用の接続ページが返る
+// - 消費済み・期限切れ・失効済み・無効（消費で引けない）は理由を
+//   区別しない 404 で、提示されたトークンやプロジェクト情報を漏らさない
+// - HEAD とプリフェッチ目的の GET では消費しない
 // - noindex / no-store 等のヘッダが付く
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  findAiEditKey: vi.fn(),
-  findExhibitorAiKey: vi.fn(),
+  consumeAiConnectToken: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
-vi.mock('@/lib/event-ai-edit', () => ({
-  findAiEditKey: mocks.findAiEditKey,
-}));
-vi.mock('@/lib/exhibitor-ai-key', () => ({
-  findExhibitorAiKey: mocks.findExhibitorAiKey,
-}));
+vi.mock('@/lib/ai-connect-token', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@/lib/ai-connect-token')>();
+  return {
+    ...original,
+    consumeAiConnectToken: mocks.consumeAiConnectToken,
+  };
+});
 
-import { GET } from './route';
+import { GET, HEAD } from './route';
+import { createAiConnectToken } from '@/lib/ai-connect-token';
 
-function requestFor(key: string) {
-  return new Request(`https://example.com/ai-connect/${key}`);
+const organizerToken = createAiConnectToken({
+  kind: 'organizer',
+  eventId: 'proj-1',
+  keyId: 'aikey_0123456789abcdef01',
+  key: 'organizer-key-plaintext',
+}).token;
+const exhibitorToken = createAiConnectToken({
+  kind: 'exhibitor',
+  eventId: 'proj-1',
+  keyId: 'aikey_0123456789abcdef02',
+  key: 'shop-key-plaintext',
+}).token;
+
+function requestFor(token: string, init?: RequestInit) {
+  return new Request(`https://example.com/ai-connect/${token}`, init);
 }
 
-function paramsFor(key: string) {
-  return { params: Promise.resolve({ key }) };
+function paramsFor(token: string) {
+  return { params: Promise.resolve({ key: token }) };
 }
 
 beforeEach(() => {
-  mocks.findAiEditKey.mockReset();
-  mocks.findExhibitorAiKey.mockReset();
-  mocks.findAiEditKey.mockResolvedValue(null);
-  mocks.findExhibitorAiKey.mockResolvedValue(null);
+  mocks.consumeAiConnectToken.mockReset();
+  mocks.consumeAiConnectToken.mockResolvedValue(null);
 });
 
-describe('GET /ai-connect/[key]', () => {
-  it('有効な管理人キーでは接続ページ全文が返る', async () => {
-    mocks.findAiEditKey.mockResolvedValue({
+describe('GET /ai-connect/[key]（連携URL）', () => {
+  it('消費に成功した管理人では接続ページ全文が返る', async () => {
+    mocks.consumeAiConnectToken.mockResolvedValue({
+      kind: 'organizer',
       eventId: 'proj-1',
-      keyId: 'aikey_1',
-      label: '自宅のClaude',
+      keyId: 'aikey_0123456789abcdef01',
+      key: 'organizer-key-plaintext',
     });
 
-    const res = await GET(requestFor('good-key'), paramsFor('good-key'));
+    const res = await GET(requestFor(organizerToken), paramsFor(organizerToken));
     const body = await res.text();
 
     expect(res.status).toBe(200);
@@ -56,65 +71,91 @@ describe('GET /ai-connect/[key]', () => {
     expect(body).toContain(
       '- APIのベースURL: https://example.com/api/ai/v1/events/proj-1',
     );
-    expect(body).toContain('X-AI-Key: good-key');
-    expect(body).toContain(
-      'ベースURLには私のプロジェクトIDが入っています。ガイド中の {eventId} はこのベースURLのプロジェクトID部分です。プロジェクトIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
-    );
+    expect(body).toContain('X-AI-Key: organizer-key-plaintext');
+    expect(body).toContain('1度だけ開けるリンクで、もう開けません');
     expect(body).toContain('/setup-status');
     expect(body).toContain('はじめの進め方（ガイド付きセットアップ）');
-    // 参加店側の照合までは進まない
-    expect(mocks.findExhibitorAiKey).not.toHaveBeenCalled();
+    // トークン自体は本文に映さない
+    expect(body).not.toContain(organizerToken);
   });
 
-  it('有効な参加店・協賛キーでは自分専用の接続ページが返る', async () => {
-    mocks.findExhibitorAiKey.mockResolvedValue({
+  it('消費に成功した参加店・協賛では自分専用の接続ページが返る', async () => {
+    mocks.consumeAiConnectToken.mockResolvedValue({
+      kind: 'exhibitor',
       eventId: 'proj-1',
-      exhibitorId: 'shop-1',
-      keyId: 'aikey_2',
-      label: '自分のAI',
+      keyId: 'aikey_0123456789abcdef02',
+      key: 'shop-key-plaintext',
     });
 
-    const res = await GET(requestFor('shop-key'), paramsFor('shop-key'));
+    const res = await GET(requestFor(exhibitorToken), paramsFor(exhibitorToken));
     const body = await res.text();
 
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(body).toContain('https://example.com/api/ai/v1/me');
-    expect(body).toContain('X-AI-Key: shop-key');
+    expect(body).toContain('X-AI-Key: shop-key-plaintext');
+    expect(body).toContain('1度だけ開けるリンクで、もう開けません');
     // 管理人用ベースURL（プロジェクトID入り）は出さない
     expect(body).not.toContain('/api/ai/v1/events/proj-1');
+    expect(body).not.toContain(exhibitorToken);
   });
 
-  it('無効・失効済みのキーは同じ404で、キーや情報を漏らさない', async () => {
-    const res = await GET(
-      requestFor('revoked-or-wrong-key'),
-      paramsFor('revoked-or-wrong-key'),
-    );
+  it('消費済み・期限切れ・失効済みは同じ404で、情報を漏らさない', async () => {
+    const res = await GET(requestFor(organizerToken), paramsFor(organizerToken));
     const body = await res.text();
 
     expect(res.status).toBe(404);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-    expect(body).toContain('この接続URLは使えません');
-    expect(body).not.toContain('revoked-or-wrong-key');
+    expect(body).toContain('この連携URLは使えません');
+    expect(body).toContain('発行から24時間が過ぎた');
+    expect(body).not.toContain(organizerToken);
     expect(body).not.toContain('X-AI-Key');
     expect(body).not.toContain('/api/ai/v1/events/');
   });
 
-  it('キーの形から外れる値は照合せず404になる', async () => {
-    const res = await GET(requestFor('a%20b'), paramsFor('a b'));
+  it('形から外れる値（旧形式の生キー含む）は照合せず404になる', async () => {
+    const res = await GET(
+      requestFor('raw-key-plaintext'),
+      paramsFor('raw-key-plaintext'),
+    );
     expect(res.status).toBe(404);
-    expect(mocks.findAiEditKey).not.toHaveBeenCalled();
-    expect(mocks.findExhibitorAiKey).not.toHaveBeenCalled();
+    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
   });
 
-  it('照合で障害が起きても詳細やキーを漏らさない', async () => {
-    mocks.findAiEditKey.mockRejectedValue(new Error('firestore down'));
-    const res = await GET(requestFor('some-key'), paramsFor('some-key'));
+  it('プリフェッチ目的のGETでは消費しない', async () => {
+    const res = await GET(
+      requestFor(organizerToken, {
+        headers: { 'sec-purpose': 'prefetch;anonymous-client-ip' },
+      }),
+      paramsFor(organizerToken),
+    );
+    expect(res.status).toBe(404);
+    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
+  });
+
+  it('消費で障害が起きても詳細やトークンを漏らさない', async () => {
+    mocks.consumeAiConnectToken.mockRejectedValue(
+      new Error('firestore down'),
+    );
+    const res = await GET(requestFor(organizerToken), paramsFor(organizerToken));
     const body = await res.text();
     expect(res.status).toBe(503);
-    expect(body).not.toContain('some-key');
+    expect(body).not.toContain(organizerToken);
     expect(body).not.toContain('firestore down');
+  });
+});
+
+describe('HEAD /ai-connect/[key]（連携URL）', () => {
+  it('HEADでは消費せず、本文も返さない', async () => {
+    const res = await HEAD(requestFor(organizerToken), paramsFor(organizerToken));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('');
+    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
+  });
+
+  it('形から外れるトークンのHEADは404で、消費しない', async () => {
+    const res = await HEAD(requestFor('nope'), paramsFor('nope'));
+    expect(res.status).toBe(404);
+    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
   });
 });
