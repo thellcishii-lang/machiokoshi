@@ -480,6 +480,81 @@ export async function verifyAiEditKey(
   return null;
 }
 
+/**
+ * キーの有効期限切れ判定（純粋関数）。現在の発行では expiresAt を
+ * 保存していない（失効だけ）ため通常は false。将来 expiresAt
+ * （Timestamp / Date / ISO文字列）を持つキーが入っても、期限切れを
+ * 有効として扱わないための防御。
+ */
+export function isAiEditKeyExpired(
+  data: FirebaseFirestore.DocumentData | undefined,
+  now: Date = new Date(),
+): boolean {
+  const raw = data?.expiresAt;
+  if (!raw) return false;
+  const date =
+    typeof raw?.toDate === 'function'
+      ? raw.toDate()
+      : raw instanceof Date
+        ? raw
+        : typeof raw === 'string'
+          ? new Date(raw)
+          : null;
+  if (!date || Number.isNaN(date.getTime())) return false;
+  return date.getTime() <= now.getTime();
+}
+
+export interface ResolvedAiEditKey {
+  eventId: string;
+  keyId: string;
+  label: string;
+}
+
+/**
+ * キー単体から所属プロジェクトを特定する（接続URL /ai-connect/{key} 用）。
+ * 検索用ハッシュ（keyLookupHash）でコレクショングループ検索して候補を
+ * 絞り、本照合は scrypt で行う。失効済み・期限切れは候補から外す。
+ * 検索用ハッシュを持たない古いキーは引けない（再発行が必要）。
+ * 参加店・協賛の自分専用キー（lib/exhibitor-ai-key.ts の
+ * findExhibitorAiKey）と同じ作法。
+ */
+export async function findAiEditKey(
+  db: Firestore,
+  presented: string | null | undefined,
+): Promise<ResolvedAiEditKey | null> {
+  const key = typeof presented === 'string' ? presented.trim() : '';
+  if (!key) return null;
+  const snap = await db
+    .collectionGroup(EVENT_AI_EDIT_KEYS_COLLECTION)
+    .where('keyLookupHash', '==', aiEditKeyLookupHash(key))
+    .get();
+  const candidates = snap.docs.filter((doc) => {
+    const data = doc.data();
+    return (
+      !data.revokedAt &&
+      !isAiEditKeyExpired(data) &&
+      typeof data.keyHash === 'string' &&
+      data.keyHash
+    );
+  });
+  if (candidates.length === 0) {
+    await verifyQueueKeyHash(key, DUMMY_AI_EDIT_KEY_HASH);
+    return null;
+  }
+  for (const doc of candidates) {
+    if (await verifyQueueKeyHash(key, doc.data().keyHash as string)) {
+      const eventRef = doc.ref.parent.parent;
+      if (!eventRef) continue;
+      return {
+        eventId: eventRef.id,
+        keyId: doc.id,
+        label: typeof doc.data().label === 'string' ? doc.data().label : '',
+      };
+    }
+  }
+  return null;
+}
+
 export type ConsumeAiEditQuotaResult =
   | { allowed: true }
   | { allowed: false; retryAfterSeconds: number };
