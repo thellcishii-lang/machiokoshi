@@ -29,7 +29,7 @@ import {
   buildExhibitorAiConnectionMessage,
   wrapAiConnectPageHtml,
 } from '@/lib/event-ai-edit-guide';
-import { resolveAppOrigin, resolvePublicOrigin } from '@/lib/app-origin';
+import { resolveInternalOrigin, resolvePublicOrigin } from '@/lib/app-origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -160,12 +160,7 @@ export async function GET(
   // 出すと AI が接続できない（2026-12-24 実機報告）。
   const origin = resolvePublicOrigin(request);
   // 現在の状態の内部取得だけは内部 origin でよい（外部には出ない）。
-  let internalOrigin = resolveAppOrigin();
-  try {
-    internalOrigin = new URL(request.url).origin;
-  } catch {
-    // 読めなければ公開 origin で取得する
-  }
+  const internalOrigin = resolveInternalOrigin(request);
   const connectUrl = buildAiConnectUrl(origin, token);
 
   try {

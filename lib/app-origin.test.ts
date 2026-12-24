@@ -84,3 +84,23 @@ describe('resolvePublicOrigin（外部に見せる公開 origin）', () => {
     ).toBe(APP_ORIGIN);
   });
 });
+
+describe('resolveInternalOrigin（内部API取得用）', () => {
+  it('内部ホスト https://0.0.0.0:8080 は http のループバックに倒す', async () => {
+    const { resolveInternalOrigin } = await import('./app-origin');
+    expect(
+      resolveInternalOrigin(
+        new Request('https://0.0.0.0:8080/ai-connect/token/setup-status'),
+      ),
+    ).toBe('http://127.0.0.1:8080');
+  });
+
+  it('公開ホストは https のまま使う', async () => {
+    const { resolveInternalOrigin } = await import('./app-origin');
+    expect(
+      resolveInternalOrigin(
+        new Request('https://example.com/ai-connect/token/setup-status'),
+      ),
+    ).toBe('https://example.com');
+  });
+});

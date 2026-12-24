@@ -17,7 +17,7 @@ import {
   openAiConnectToken,
   parseAiConnectToken,
 } from '@/lib/ai-connect-token';
-import { resolveAppOrigin } from '@/lib/app-origin';
+import { resolveInternalOrigin } from '@/lib/app-origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,12 +120,9 @@ async function handle(
     return new Response(null, { status: 200, headers: HEADERS });
   }
 
-  let origin = resolveAppOrigin();
-  try {
-    origin = new URL(request.url).origin;
-  } catch {
-    // request.url が読めない場合は公開 origin に倒す
-  }
+  // 中継先は内部 origin。request.url の origin（https://0.0.0.0:8080）を
+  // そのまま使うと平文 HTTP の自プロセスへ TLS 接続して失敗する。
+  const origin = resolveInternalOrigin(request);
 
   try {
     const opened = await openAiConnectToken(db, token);
