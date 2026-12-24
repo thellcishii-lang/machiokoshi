@@ -117,7 +117,7 @@ describe('exhibitor-ai-key', () => {
       now,
     );
     expect(material.connectToken).not.toContain(material.key);
-    expect(material.connectToken.startsWith('s.')).toBe(true);
+    expect(material.connectToken).not.toContain('.');
     expect(material.connectExpiresAt).toBe('2026-12-25T03:00:00.000Z');
   });
 

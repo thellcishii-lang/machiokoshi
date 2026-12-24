@@ -1,17 +1,17 @@
 // app/ai-connect/[key]/route.test.ts
-// AI連携URL（/ai-connect/{token}、1回限り・24時間期限）:
-// - トークンの消費に成功した管理人では、接続メッセージそのまま
-//   （ガイドURL・ベースURL・キー・最初の一手）だけが返る。見出し・
-//   説明・ガイド全文は付かない。参加店・協賛も接続メッセージ
-//   そのまま（お店用／広告用の文面）だけが返る
-// - 消費済み・期限切れ・失効済み・無効（消費で引けない）は理由を
-//   区別しない 404 で、提示されたトークンやプロジェクト情報を漏らさない
-// - HEAD とプリフェッチ目的の GET では消費しない
+// AI連携URL（/ai-connect/{token}、DX-taro と同じ入口）:
+// - 本文表示猶予内（最初に開いてから30分）の管理人では、接続できて
+//   いること・ガイドURL・APIベースURL＝連携URL自体（ヘッダー不要）・
+//   最初の一手・ヘッダー形式の代替・30分猶予の注意が返る。
+//   参加店・協賛も同じ形（お店用／広告用の文面）。
+// - 猶予を過ぎるとキー入りの本文は出ず、ベースURLでの接続案内だけ返る
+// - 未開封のまま24時間経過・失効済み・無効は理由を区別しない 404
+// - HEAD とプリフェッチ目的の GET では404にせず、開いた時刻も記録しない
 // - noindex / no-store 等のヘッダが付く
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  consumeAiConnectToken: vi.fn(),
+  openAiConnectToken: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
@@ -20,7 +20,7 @@ vi.mock('@/lib/ai-connect-token', async (importOriginal) => {
     await importOriginal<typeof import('@/lib/ai-connect-token')>();
   return {
     ...original,
-    consumeAiConnectToken: mocks.consumeAiConnectToken,
+    openAiConnectToken: mocks.openAiConnectToken,
   };
 });
 
@@ -52,18 +52,45 @@ function paramsFor(token: string) {
   return { params: Promise.resolve({ key: token }) };
 }
 
+const STATE_LINES = [
+  'プロジェクト「森里村カレー」',
+  'セットアップは 2/7 項目（必須）まで進んでいます。次は「トップ画像」です。',
+  '次に進める項目: トップ画像',
+];
+
 beforeEach(() => {
-  mocks.consumeAiConnectToken.mockReset();
-  mocks.consumeAiConnectToken.mockResolvedValue(null);
+  mocks.openAiConnectToken.mockReset();
+  mocks.openAiConnectToken.mockResolvedValue(null);
+  // 現在の状態（setup-status）の内部取得
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          event: { id: 'proj-1', name: '森里村カレー', status: 'active' },
+          summary:
+            'セットアップは 2/7 項目（必須）まで進んでいます。次は「トップ画像」です。',
+          next: { label: 'トップ画像' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    ),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('GET /ai-connect/[key]（連携URL）', () => {
-  it('消費に成功した管理人では接続メッセージそのままだけが返る', async () => {
-    mocks.consumeAiConnectToken.mockResolvedValue({
+  it('本文表示猶予内の管理人ではDX形の本文が返る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
       kind: 'organizer',
       eventId: 'proj-1',
       keyId: 'aikey_0123456789abcdef01',
       key: 'organizer-key-plaintext',
+      openedAt: new Date(),
+      bodyVisible: true,
     });
 
     const res = await GET(requestFor(organizerToken), paramsFor(organizerToken));
@@ -74,28 +101,38 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
-    // 本文は接続メッセージと一字一句同じ（余分な見出し・説明・
-    // ガイド全文は付かない）
+    // 本文はDX形の接続文面（ガイド全文は付かない）
     expect(body).toBe(
       buildAiConnectionMessage({
         origin: 'https://example.com',
         eventId: 'proj-1',
         key: 'organizer-key-plaintext',
+        connectUrl: `https://example.com/ai-connect/${organizerToken}`,
+        currentState: STATE_LINES,
       }),
     );
     expect(body).not.toContain('# Push-taro');
     expect(body).not.toContain('できること（エンドポイント）');
-    // トークン自体は本文に映さない
-    expect(body).not.toContain(organizerToken);
+    expect(body).toContain('接続できています');
+    // 本文の頭に現在の状態が入る（開くだけで現状が分かる）
+    expect(body.indexOf('現在の状態:')).toBeLessThan(
+      body.indexOf('特設サイトづくりと編集をお願いします'),
+    );
+    expect(body).toContain('プロジェクト「森里村カレー」');
+    expect(body).toContain('認証ヘッダーは不要です');
+    expect(body).toContain(`/ai-connect/${organizerToken}/setup-status`);
+    expect(body).toContain('30分以内なら何度でも開けます');
   });
 
-  it('消費に成功した参加店ではお店用の接続メッセージそのままが返る', async () => {
-    mocks.consumeAiConnectToken.mockResolvedValue({
+  it('本文表示猶予内の参加店ではお店用の本文が返る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
       kind: 'exhibitor',
       eventId: 'proj-1',
       keyId: 'aikey_0123456789abcdef02',
       key: 'shop-key-plaintext',
       exhibitorKind: 'shop',
+      openedAt: new Date(),
+      bodyVisible: true,
     });
 
     const res = await GET(requestFor(exhibitorToken), paramsFor(exhibitorToken));
@@ -108,19 +145,23 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
         kind: 'shop',
         key: 'shop-key-plaintext',
         eventId: 'proj-1',
+        connectUrl: `https://example.com/ai-connect/${exhibitorToken}`,
+        currentState: ['参加店として接続しています（プロジェクトID: proj-1）'],
       }),
     );
     expect(body).not.toContain('# Push-taro');
-    expect(body).not.toContain(exhibitorToken);
+    expect(body).toContain(`/ai-connect/${exhibitorToken}/me`);
   });
 
-  it('消費に成功した協賛では広告用の接続メッセージそのままが返る', async () => {
-    mocks.consumeAiConnectToken.mockResolvedValue({
+  it('本文表示猶予内の協賛では広告用の本文が返る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
       kind: 'exhibitor',
       eventId: 'proj-1',
       keyId: 'aikey_0123456789abcdef02',
       key: 'ad-key-plaintext',
       exhibitorKind: 'advertiser',
+      openedAt: new Date(),
+      bodyVisible: true,
     });
 
     const res = await GET(requestFor(exhibitorToken), paramsFor(exhibitorToken));
@@ -133,17 +174,21 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
         kind: 'advertiser',
         key: 'ad-key-plaintext',
         eventId: 'proj-1',
+        connectUrl: `https://example.com/ai-connect/${exhibitorToken}`,
+        currentState: ['協賛として接続しています（プロジェクトID: proj-1）'],
       }),
     );
     expect(body).toContain('私の広告（Push-taro 町おこし）');
   });
 
-  it('Accept: text/html では同じ本文がHTMLで返る（消費は1回だけ）', async () => {
-    mocks.consumeAiConnectToken.mockResolvedValue({
+  it('Accept: text/html では同じ本文がHTMLで返る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
       kind: 'organizer',
       eventId: 'proj-1',
       keyId: 'aikey_0123456789abcdef01',
       key: 'organizer-key-plaintext',
+      openedAt: new Date(),
+      bodyVisible: true,
     });
     const res = await GET(
       requestFor(organizerToken, {
@@ -156,7 +201,7 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-    // <pre> の中身は接続メッセージそのまま（余分な見出しなし）
+    // <pre> の中身は平文版と同じ本文
     const pre = body.match(/<pre>([\s\S]*)<\/pre>/)?.[1] ?? '';
     expect(
       pre
@@ -168,12 +213,12 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
         origin: 'https://example.com',
         eventId: 'proj-1',
         key: 'organizer-key-plaintext',
+        connectUrl: `https://example.com/ai-connect/${organizerToken}`,
+        currentState: STATE_LINES,
       }),
     );
     expect(body).not.toContain('<title');
-    expect(body).not.toContain('AI接続ページ');
-    expect(body).not.toContain(organizerToken);
-    expect(mocks.consumeAiConnectToken).toHaveBeenCalledTimes(1);
+    expect(mocks.openAiConnectToken).toHaveBeenCalledTimes(1);
   });
 
   it('Accept: text/html でも404は同じ平文で、理由を区別しない', async () => {
@@ -188,7 +233,7 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     expect(body).not.toContain(organizerToken);
   });
 
-  it('消費済み・期限切れ・失効済みは同じ404で、情報を漏らさない', async () => {
+  it('未開封のまま24時間経過・失効済みは同じ404で、情報を漏らさない', async () => {
     const res = await GET(requestFor(organizerToken), paramsFor(organizerToken));
     const body = await res.text();
 
@@ -208,22 +253,42 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
       paramsFor('raw-key-plaintext'),
     );
     expect(res.status).toBe(404);
-    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
+    expect(mocks.openAiConnectToken).not.toHaveBeenCalled();
   });
 
-  it('プリフェッチ目的のGETでは消費しない', async () => {
+  it('プリフェッチ目的のGETでは404にせず、開いた時刻も記録しない', async () => {
     const res = await GET(
       requestFor(organizerToken, {
         headers: { 'sec-purpose': 'prefetch;anonymous-client-ip' },
       }),
       paramsFor(organizerToken),
     );
-    expect(res.status).toBe(404);
-    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(mocks.openAiConnectToken).not.toHaveBeenCalled();
   });
 
-  it('消費で障害が起きても詳細やトークンを漏らさない', async () => {
-    mocks.consumeAiConnectToken.mockRejectedValue(
+  it('本文表示猶予を過ぎたらキー入り本文は出ず、接続案内だけ返る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'organizer',
+      eventId: 'proj-1',
+      keyId: 'aikey_0123456789abcdef01',
+      key: 'organizer-key-plaintext',
+      openedAt: new Date(Date.now() - 31 * 60 * 1000),
+      bodyVisible: false,
+    });
+    const res = await GET(requestFor(organizerToken), paramsFor(organizerToken));
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body).toContain('接続できています');
+    expect(body).toContain('現在の状態:');
+    expect(body).toContain('本文表示期間（最初に開いてから30分）を過ぎた');
+    expect(body).toContain(`/ai-connect/${organizerToken}/setup-status`);
+    expect(body).not.toContain('organizer-key-plaintext');
+    expect(body).not.toContain('X-AI-Key');
+  });
+
+  it('障害が起きても詳細やトークンを漏らさない', async () => {
+    mocks.openAiConnectToken.mockRejectedValue(
       new Error('firestore down'),
     );
     const res = await GET(requestFor(organizerToken), paramsFor(organizerToken));
@@ -235,16 +300,16 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
 });
 
 describe('HEAD /ai-connect/[key]（連携URL）', () => {
-  it('HEADでは消費せず、本文も返さない', async () => {
+  it('HEADでは404にせず、本文も返さず、開いた時刻も記録しない', async () => {
     const res = await HEAD(requestFor(organizerToken), paramsFor(organizerToken));
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('');
-    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
+    expect(mocks.openAiConnectToken).not.toHaveBeenCalled();
   });
 
-  it('形から外れるトークンのHEADは404で、消費しない', async () => {
+  it('形から外れるトークンのHEADでも404にしない', async () => {
     const res = await HEAD(requestFor('nope'), paramsFor('nope'));
-    expect(res.status).toBe(404);
-    expect(mocks.consumeAiConnectToken).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(mocks.openAiConnectToken).not.toHaveBeenCalled();
   });
 });

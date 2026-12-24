@@ -58,9 +58,9 @@ function toIsoString(value: unknown): string | null {
 }
 
 /**
- * 参加店・協賛の自分専用キーを発行する。画面へ出すのは1回限り・
- * 24時間期限の連携URLトークン（connectToken）だけ（キー平文は
- * 連携URLを開いた1回の応答でのみ見え、発行APIの応答には含めない）。
+ * 参加店・協賛の自分専用キーを発行する。画面へ出すのは連携URL
+ * トークン（connectToken）だけ（キー平文は連携URL本文の表示猶予内
+ * でのみ見え、発行APIの応答には含めない）。
  * ドキュメントにはキーのハッシュと、
  * トークンのハッシュ・暗号化されたキーだけを保存する。
  */
@@ -144,7 +144,7 @@ export async function revokeExhibitorAiKey(
   if (snap.data()?.revokedAt) return true;
   await ref.update({
     revokedAt: FieldValue.serverTimestamp(),
-    // 未消費の連携URLが残っていても開けないよう、暗号化キーも消す。
+    // 連携URLが残っていても使えないよう、暗号化キーも消す。
     connectKeyCipher: null,
   });
   return true;

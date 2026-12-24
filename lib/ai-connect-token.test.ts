@@ -1,15 +1,17 @@
 // lib/ai-connect-token.test.ts
-// AI連携URLの1回限りトークン（lib/ai-connect-token.ts）の検証:
-// - トークンに生キーは入らず、保存項目にもキー平文は入らない
-// - 最初の消費だけ成功してキーが復号され、2回目は開けない
-// - 発行から24時間を過ぎたら開けない
+// AI連携URLトークン（lib/ai-connect-token.ts、DX-taro と同じ入口）の検証:
+// - トークンはドットの無い1文字列で、生キーも保存項目のキー平文も入らない
+// - 最初に開いてから30分以内は何度でも本文表示可。30分を過ぎても
+//   ベースURLでの接続（キー復号）は失効まで使える
+// - 発行から24時間以内に一度も開かなければ開けない
 // - 失効済み・秘密部分が違うトークンは開けない
 // - 管理人（aiEditKeys）と参加店・協賛（exhibitorAiKeys）の両方で効く
 import { describe, expect, it } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 import {
   AI_CONNECT_TOKEN_TTL_MS,
-  consumeAiConnectToken,
+  AI_CONNECT_PAGE_WINDOW_MS,
+  openAiConnectToken,
   createAiConnectToken,
   parseAiConnectToken,
 } from './ai-connect-token';
@@ -107,6 +109,7 @@ describe('createAiConnectToken / parseAiConnectToken', () => {
     expect(material.expiresAt).toBe(
       new Date(NOW.getTime() + AI_CONNECT_TOKEN_TTL_MS).toISOString(),
     );
+    expect(material.token).not.toContain('.');
     const parsed = parseAiConnectToken(material.token);
     expect(parsed?.kind).toBe('organizer');
     expect(parsed?.eventId).toBe('proj-1');
@@ -124,28 +127,54 @@ describe('createAiConnectToken / parseAiConnectToken', () => {
   });
 });
 
-describe('consumeAiConnectToken（1回だけ開ける）', () => {
-  it('最初の消費だけ成功し、2回目は開けない。暗号文は消える', async () => {
+describe('openAiConnectToken（30分猶予・失効まで使える）', () => {
+  it('最初に開いてから30分以内は何度でも本文表示可。暗号文は残る', async () => {
     const { db, store } = createFakeDb();
     const material = seedOrganizer(store);
 
-    const first = await consumeAiConnectToken(db, material.token, NOW);
+    const first = await openAiConnectToken(db, material.token, NOW);
     expect(first).toEqual({
       kind: 'organizer',
       eventId: 'proj-1',
       keyId: KEY_ID,
       key: KEY,
+      openedAt: NOW,
+      bodyVisible: true,
     });
 
     const entry = store.get(`events/proj-1/aiEditKeys/${KEY_ID}`);
-    expect(entry?.connectConsumedAt).toEqual(NOW);
-    expect(entry?.connectKeyCipher).toBeNull();
+    expect(entry?.connectOpenedAt).toEqual(NOW);
+    expect(entry?.connectKeyCipher).toBeTruthy();
 
-    const second = await consumeAiConnectToken(db, material.token, NOW);
-    expect(second).toBeNull();
+    const within = new Date(
+      NOW.getTime() + AI_CONNECT_PAGE_WINDOW_MS - 1000,
+    );
+    const second = await openAiConnectToken(db, material.token, within);
+    expect(second?.key).toBe(KEY);
+    expect(second?.bodyVisible).toBe(true);
+    expect(second?.openedAt).toEqual(NOW);
   });
 
-  it('発行から24時間を過ぎたら開けない（期限ちょうども不可）', async () => {
+  it('30分を過ぎると本文は出ないが、ベースURLでの接続は失効まで使える', async () => {
+    const { db, store } = createFakeDb();
+    const material = seedOrganizer(store);
+    await openAiConnectToken(db, material.token, NOW);
+
+    const afterWindow = new Date(
+      NOW.getTime() + AI_CONNECT_PAGE_WINDOW_MS,
+    );
+    const later = await openAiConnectToken(db, material.token, afterWindow);
+    expect(later?.key).toBe(KEY);
+    expect(later?.bodyVisible).toBe(false);
+
+    // 発行から24時間を過ぎても、一度開いていれば使える
+    const nextWeek = new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const still = await openAiConnectToken(db, material.token, nextWeek);
+    expect(still?.key).toBe(KEY);
+    expect(still?.bodyVisible).toBe(false);
+  });
+
+  it('発行から24時間以内に一度も開かなければ開けない（期限ちょうども不可）', async () => {
     const { db, store } = createFakeDb();
     const material = seedOrganizer(store);
     const justBefore = new Date(
@@ -153,18 +182,15 @@ describe('consumeAiConnectToken（1回だけ開ける）', () => {
     );
     const atExpiry = new Date(NOW.getTime() + AI_CONNECT_TOKEN_TTL_MS);
 
-    // 期限ちょうどは開けず、消費もされない
-    expect(await consumeAiConnectToken(db, material.token, atExpiry)).toBeNull();
+    // 期限ちょうどは開けず、開いた時刻も記録されない
+    expect(await openAiConnectToken(db, material.token, atExpiry)).toBeNull();
     const entry = store.get(`events/proj-1/aiEditKeys/${KEY_ID}`);
-    expect(entry?.connectConsumedAt).toBeNull();
+    expect(entry?.connectOpenedAt).toBeNull();
 
     // 期限の直前なら開ける
-    const consumed = await consumeAiConnectToken(
-      db,
-      material.token,
-      justBefore,
-    );
-    expect(consumed?.key).toBe(KEY);
+    const opened = await openAiConnectToken(db, material.token, justBefore);
+    expect(opened?.key).toBe(KEY);
+    expect(opened?.bodyVisible).toBe(true);
   });
 
   it('失効済み・秘密部分が違うトークンは開けない', async () => {
@@ -172,10 +198,11 @@ describe('consumeAiConnectToken（1回だけ開ける）', () => {
     const revoked = seedOrganizer(store, {
       revokedAt: { toDate: () => NOW },
     });
-    expect(await consumeAiConnectToken(db, revoked.token, NOW)).toBeNull();
+    expect(await openAiConnectToken(db, revoked.token, NOW)).toBeNull();
 
     const { db: db2, store: store2 } = createFakeDb();
     const material = seedOrganizer(store2);
+    expect(material.token).not.toContain('.');
     const parsed = parseAiConnectToken(material.token);
     const wrongSecret = 'b'.repeat(43);
     const wrongToken = [
@@ -185,14 +212,14 @@ describe('consumeAiConnectToken（1回だけ開ける）', () => {
       wrongSecret,
     ].join('.');
     expect(parsed?.secret).not.toBe(wrongSecret);
-    expect(await consumeAiConnectToken(db2, wrongToken, NOW)).toBeNull();
-    // 間違えた試行では消費されず、正しいトークンはまだ開ける
+    expect(await openAiConnectToken(db2, wrongToken, NOW)).toBeNull();
+    // 間違えた試行では開いたことにならず、正しいトークンはまだ開ける
     expect(
-      (await consumeAiConnectToken(db2, material.token, NOW))?.key,
+      (await openAiConnectToken(db2, material.token, NOW))?.key,
     ).toBe(KEY);
   });
 
-  it('参加店・協賛（exhibitorAiKeys）でも1回だけ開ける', async () => {
+  it('参加店・協賛（exhibitorAiKeys）でも開ける', async () => {
     const { db, store } = createFakeDb();
     const material = createAiConnectToken({
       kind: 'exhibitor',
@@ -208,15 +235,17 @@ describe('consumeAiConnectToken（1回だけ開ける）', () => {
       ...material.fields,
     });
 
-    const first = await consumeAiConnectToken(db, material.token, NOW);
+    const first = await openAiConnectToken(db, material.token, NOW);
     expect(first?.kind).toBe('exhibitor');
     expect(first?.key).toBe(KEY);
     // 参加店ドキュメントが無ければお店用（旧ドキュメントの既定）
     expect(first?.exhibitorKind).toBe('shop');
-    expect(await consumeAiConnectToken(db, material.token, NOW)).toBeNull();
+    expect(
+      (await openAiConnectToken(db, material.token, NOW))?.key,
+    ).toBe(KEY);
   });
 
-  it('協賛の消費では exhibitorKind が advertiser になる', async () => {
+  it('協賛では exhibitorKind が advertiser になる', async () => {
     const { db, store } = createFakeDb();
     const material = createAiConnectToken({
       kind: 'exhibitor',
@@ -233,7 +262,7 @@ describe('consumeAiConnectToken（1回だけ開ける）', () => {
     });
     store.set('events/proj-1/exhibitors/ad-1', { kind: 'advertiser' });
 
-    const first = await consumeAiConnectToken(db, material.token, NOW);
+    const first = await openAiConnectToken(db, material.token, NOW);
     expect(first?.exhibitorKind).toBe('advertiser');
     expect(first?.key).toBe(KEY);
   });
