@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
 import { buildAiConnectUrl } from '@/lib/event-ai-edit-guide';
+import { resolveAppOrigin } from '@/lib/app-origin';
 
 type CallApi = (path: string, init?: RequestInit) => Promise<unknown>;
 
@@ -112,7 +113,7 @@ export default function ExhibitorAiKeySection({
       )) as { connectToken?: string; key?: string };
       if (typeof data.connectToken === 'string' && data.connectToken) {
         setIssuedUrl(
-          buildAiConnectUrl(window.location.origin, data.connectToken),
+          buildAiConnectUrl(resolveAppOrigin(), data.connectToken),
         );
       }
       setLabel('');

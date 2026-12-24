@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { adminText } from '@/lib/ui-text';
 import { buildAiConnectUrl } from '@/lib/event-ai-edit-guide';
+import { resolveAppOrigin } from '@/lib/app-origin';
 import {
   ADMIN_CARD_BORDER,
   ADMIN_CARD_SHADOW,
@@ -206,7 +207,7 @@ export function AiEditSection({
   // （発行前にプレースホルダ入りのURLをコピーさせない）。
   const connectionUrl =
     issuedToken && typeof window !== 'undefined'
-      ? buildAiConnectUrl(window.location.origin, issuedToken)
+      ? buildAiConnectUrl(resolveAppOrigin(), issuedToken)
       : null;
 
   const handleCopyUrl = async () => {
