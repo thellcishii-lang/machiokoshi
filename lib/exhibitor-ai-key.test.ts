@@ -106,6 +106,21 @@ describe('exhibitor-ai-key', () => {
     });
   });
 
+  it('発行で1回限り・24時間期限の連携トークンが出る', async () => {
+    const db = createFakeDb();
+    const now = new Date('2026-12-24T03:00:00Z');
+    const material = await issueExhibitorAiKey(
+      db,
+      'event-1',
+      'shop-1',
+      'AI',
+      now,
+    );
+    expect(material.connectToken).not.toContain(material.key);
+    expect(material.connectToken.startsWith('s.')).toBe(true);
+    expect(material.connectExpiresAt).toBe('2026-12-25T03:00:00.000Z');
+  });
+
   it('失効したキーは引けない', async () => {
     const db = createFakeDb();
     const material = await issueExhibitorAiKey(db, 'event-1', 'shop-1', 'AI');

@@ -2,8 +2,9 @@
 // components/ExhibitorAiKeySection.test.tsx
 // 自分専用AIキーの発行・失効エリアの表示確認:
 // - 発行済みキーが無いときは空の案内が出る
-// - 発行すると接続URL（主）と接続メッセージ（予備）が一度だけ出て、
-//   接続URLをワンタップでコピーできる（発行前は出ない）
+// - 「AI連携URLを発行する」で発行すると連携URLが一度だけ出て、
+//   ワンタップでコピーできる（発行前は出ない。接続メッセージの
+//   予備表示は無く、キー平文も出ない。コピーしたら表示が消える）
 // - 失効ボタンで失効APIが呼ばれる
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React, { act } from 'react';
@@ -59,39 +60,48 @@ describe('ExhibitorAiKeySection', () => {
     );
   });
 
-  it('発行すると接続URLと接続メッセージが表示される', async () => {
+  it('発行すると連携URLだけが表示され、コピーで消える', async () => {
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
       configurable: true,
     });
     const callApi = vi.fn(async (_path: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return { keyId: 'k1', key: 'secret-key' };
+      if (init?.method === 'POST')
+        return { keyId: 'k1', connectToken: 'o.cHJvai0x.aikey_0123456789abcdef01.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' };
       return { keys: [] };
     });
     await renderSection(callApi);
-    // 発行前は接続URLを出さない
+    // 発行前は連携URLを出さない
     expect(container.textContent).not.toContain('/ai-connect/');
     await act(async () => {
-      findButton('キーを発行する').click();
+      findButton('AI連携URLを発行する').click();
     });
-    // 主: 実キー入りの接続URLと注意書き
-    expect(container.textContent).toContain('AIへの接続URL');
-    expect(container.textContent).toContain('/ai-connect/secret-key');
+    // トークン入りの連携URLと注意書き（原文）
+    expect(container.textContent).toContain('AIへの連携URL');
+    expect(container.textContent).toContain('/ai-connect/o.cHJvai0x.aikey_0123456789abcdef01.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     expect(container.textContent).toContain(
-      'このURLはキーそのものです。他の人に渡さないでください',
+      '連携するAIにこのURLをコピーして渡して下さい。連携用URLは1度だけ開けるリンクで、発行から24時間で期限切れになります。コピーしたら表示されなくなります。くれぐれも、他の人には渡さないで下さい。',
     );
-    // 予備: 接続メッセージ
-    const textarea = container.querySelector('textarea');
-    expect(textarea?.value).toContain('X-AI-Key: secret-key');
-    expect(textarea?.value).toContain('/ai-edit-guide');
-    expect(textarea?.value).toContain('/api/ai/v1/me');
-    // 大きなコピーボタンは接続URLだけをコピーする
+    // 接続メッセージの予備表示は出ない（渡すのは連携URLだけ）。
+    // キー平文も画面には出ない。
+    expect(container.textContent).not.toContain('X-AI-Key:');
+    expect(container.textContent).not.toContain('接続メッセージ');
+    expect(container.textContent).not.toContain('URLを開けないAIには');
+    expect(container.textContent).not.toContain('文章をすべてコピー');
+    expect(container.querySelector('textarea')).toBeNull();
+    // コピーボタンは連携URLだけをコピーする
     await act(async () => {
-      findButton('接続URLをコピー').click();
+      findButton('連携URLをコピー').click();
     });
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText.mock.calls[0][0]).toMatch(/\/ai-connect\/secret-key$/);
+    expect(writeText.mock.calls[0][0]).toMatch(
+      /\/ai-connect\/o\.cHJvai0x\.aikey_0123456789abcdef01\.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$/,
+    );
+    // コピーしたら連携URLの表示は消える
+    expect(container.textContent).not.toContain('/ai-connect/');
+    expect(container.textContent).not.toContain('AIへの連携URL');
+    expect(container.textContent).toContain('コピーしました');
   });
 
   it('失効ボタンで失効APIが呼ばれる', async () => {

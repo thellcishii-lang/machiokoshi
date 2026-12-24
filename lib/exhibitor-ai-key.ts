@@ -20,6 +20,7 @@
 // - AI が行った変更は管理人の aiEditLogs にも記録する（管理人が
 //   管理画面で見られるようにするため。記録先は管理人キーと同じ台帳）。
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { createAiConnectToken } from './ai-connect-token';
 import { hashQueueKey, verifyQueueKeyHash } from './event-social';
 import {
   aiEditKeyLookupHash,
@@ -57,28 +58,44 @@ function toIsoString(value: unknown): string | null {
 }
 
 /**
- * 参加店・協賛の自分専用キーを発行する。戻り値の key（平文）は
- * この一度だけ表示する前提。ドキュメントにはハッシュだけを保存する。
+ * 参加店・協賛の自分専用キーを発行する。画面へ出すのは1回限り・
+ * 24時間期限の連携URLトークン（connectToken）だけで、キー平文は
+ * 画面へ出さない（AI が連携URLを開いた1回だけ、復号されて見える。
+ * 詳細は lib/ai-connect-token.ts）。ドキュメントにはキーのハッシュと、
+ * トークンのハッシュ・暗号化されたキーだけを保存する。
  */
 export async function issueExhibitorAiKey(
   db: Firestore,
   eventId: string,
   exhibitorId: string,
   label: string,
+  now: Date = new Date(),
 ): Promise<AiEditKeyMaterial> {
-  const material = generateAiEditKeyMaterial();
-  const keyHash = await hashQueueKey(material.key);
-  await keysRef(db, eventId).doc(material.keyId).set({
+  const seed = generateAiEditKeyMaterial();
+  const keyHash = await hashQueueKey(seed.key);
+  const connect = createAiConnectToken({
+    kind: 'exhibitor',
+    eventId,
+    keyId: seed.keyId,
+    key: seed.key,
+    now,
+  });
+  await keysRef(db, eventId).doc(seed.keyId).set({
     exhibitorId,
     keyHash,
     // キー単体から所属（プロジェクト・参加店）を引くための検索用ハッシュ。
-    keyLookupHash: aiEditKeyLookupHash(material.key),
+    keyLookupHash: aiEditKeyLookupHash(seed.key),
+    ...connect.fields,
     label,
     createdAt: FieldValue.serverTimestamp(),
     lastUsedAt: null,
     revokedAt: null,
   });
-  return material;
+  return {
+    ...seed,
+    connectToken: connect.token,
+    connectExpiresAt: connect.expiresAt,
+  };
 }
 
 function mapKeySummary(
@@ -125,7 +142,11 @@ export async function revokeExhibitorAiKey(
   if (!snap.exists) return false;
   if (snap.data()?.exhibitorId !== exhibitorId) return false;
   if (snap.data()?.revokedAt) return true;
-  await ref.update({ revokedAt: FieldValue.serverTimestamp() });
+  await ref.update({
+    revokedAt: FieldValue.serverTimestamp(),
+    // 未消費の連携URLが残っていても開けないよう、暗号化キーも消す。
+    connectKeyCipher: null,
+  });
   return true;
 }
 

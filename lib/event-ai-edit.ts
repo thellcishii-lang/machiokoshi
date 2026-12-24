@@ -20,6 +20,7 @@ import {
   hashQueueKey,
   verifyQueueKeyHash,
 } from './event-social';
+import { createAiConnectToken } from './ai-connect-token';
 import type { SiteSettings } from './event-site';
 import type { SiteSeo } from './event-site-seo';
 import type { GachaPrize } from './event';
@@ -51,6 +52,16 @@ export interface AiEditKeySummary {
 export interface AiEditKeyMaterial {
   keyId: string;
   key: string;
+  /** 1回限り・24時間期限の連携URLトークン（発行直後に一度だけ出す）。 */
+  connectToken: string;
+  /** 連携URLの期限（ISO文字列）。 */
+  connectExpiresAt: string;
+}
+
+/** キー素材（IDと平文だけ）。連携トークンは発行時に付け足す。 */
+export interface AiEditKeySeed {
+  keyId: string;
+  key: string;
 }
 
 export interface AiEditLogEntry {
@@ -66,7 +77,7 @@ export interface AiEditLogEntry {
 // ─── 純粋関数: キー素材・ラベル検証 ───
 
 /** 新しい AI編集キーの素材を生成する（純粋関数）。平文は一度だけ返す。 */
-export function generateAiEditKeyMaterial(): AiEditKeyMaterial {
+export function generateAiEditKeyMaterial(): AiEditKeySeed {
   return {
     keyId: `aikey_${randomBytes(9).toString('hex')}`,
     key: randomBytes(32).toString('base64url'),
@@ -373,26 +384,42 @@ function toIsoString(value: unknown): string | null {
 }
 
 /**
- * AI編集キーを発行する。戻り値の key（平文）はこの一度だけ表示する前提。
- * ドキュメントにはハッシュだけを保存する。
+ * AI編集キーを発行する。画面へ出すのは1回限り・24時間期限の
+ * 連携URLトークン（connectToken）だけで、キー平文は画面へ出さない
+ * （AI が連携URLを開いた1回だけ、復号されて見える。詳細は
+ * lib/ai-connect-token.ts）。ドキュメントにはキーのハッシュと、
+ * トークンのハッシュ・暗号化されたキーだけを保存する。
  */
 export async function issueAiEditKey(
   db: Firestore,
   eventId: string,
   label: string,
+  now: Date = new Date(),
 ): Promise<AiEditKeyMaterial> {
-  const material = generateAiEditKeyMaterial();
-  const keyHash = await hashQueueKey(material.key);
-  await keysRef(db, eventId).doc(material.keyId).set({
+  const seed = generateAiEditKeyMaterial();
+  const keyHash = await hashQueueKey(seed.key);
+  const connect = createAiConnectToken({
+    kind: 'organizer',
+    eventId,
+    keyId: seed.keyId,
+    key: seed.key,
+    now,
+  });
+  await keysRef(db, eventId).doc(seed.keyId).set({
     keyHash,
     // キー単体から所属を引くための検索用ハッシュ（初詣と同じ形）。
-    keyLookupHash: aiEditKeyLookupHash(material.key),
+    keyLookupHash: aiEditKeyLookupHash(seed.key),
+    ...connect.fields,
     label,
     createdAt: FieldValue.serverTimestamp(),
     lastUsedAt: null,
     revokedAt: null,
   });
-  return material;
+  return {
+    ...seed,
+    connectToken: connect.token,
+    connectExpiresAt: connect.expiresAt,
+  };
 }
 
 function mapAiEditKeySummary(
@@ -431,7 +458,11 @@ export async function revokeAiEditKey(
   const snap = await ref.get();
   if (!snap.exists) return false;
   if (snap.data()?.revokedAt) return true;
-  await ref.update({ revokedAt: FieldValue.serverTimestamp() });
+  await ref.update({
+    revokedAt: FieldValue.serverTimestamp(),
+    // 未消費の連携URLが残っていても開けないよう、暗号化キーも消す。
+    connectKeyCipher: null,
+  });
   return true;
 }
 

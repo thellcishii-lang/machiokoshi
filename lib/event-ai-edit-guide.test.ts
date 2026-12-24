@@ -172,8 +172,8 @@ describe('buildExhibitorAiConnectionMessage', () => {
 
 });
 
-describe('buildAiConnectUrl / buildAiConnectPage（接続URL形式）', () => {
-  it('接続URLは {origin}/ai-connect/{key} で、キーはURLエンコードされる', () => {
+describe('buildAiConnectUrl / buildAiConnectPage（連携URL形式）', () => {
+  it('連携URLは {origin}/ai-connect/{token} で、トークンはURLエンコードされる', () => {
     expect(buildAiConnectUrl('https://example.com/', 'ai-key-123')).toBe(
       'https://example.com/ai-connect/ai-key-123',
     );
@@ -201,6 +201,7 @@ describe('buildAiConnectUrl / buildAiConnectPage（接続URL形式）', () => {
     );
     expect(page).toContain('はじめの進め方（ガイド付きセットアップ）');
     expect(page).toContain('質問に答えることと画像を渡すことだけ');
+    expect(page).toContain('1度だけ開けるリンクで、もう開けません');
     // ガイド全文が続く（エンドポイント表・確認ルールまで）
     expect(page).toContain('できること（エンドポイント）');
     expect(page).toContain('必ず守る確認ルール');
@@ -216,5 +217,6 @@ describe('buildAiConnectUrl / buildAiConnectPage（接続URL形式）', () => {
     expect(page).toContain('X-AI-Key: shop-key-1');
     expect(page).toContain('https://example.com/ai-edit-guide');
     expect(page).toContain('私のお店・会社の情報の編集だけ');
+    expect(page).toContain('1度だけ開けるリンクで、もう開けません');
   });
 });
