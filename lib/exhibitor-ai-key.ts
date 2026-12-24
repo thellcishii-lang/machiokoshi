@@ -25,6 +25,7 @@ import {
   aiEditKeyLookupHash,
   evaluateAiEditQuota,
   generateAiEditKeyMaterial,
+  isAiEditKeyExpired,
   readAiEditQuotaState,
   type AiEditKeyMaterial,
   type AiEditKeySummary,
@@ -151,6 +152,7 @@ export async function findExhibitorAiKey(
     const data = doc.data();
     return (
       !data.revokedAt &&
+      !isAiEditKeyExpired(data) &&
       typeof data.keyHash === 'string' &&
       data.keyHash &&
       typeof data.exhibitorId === 'string' &&

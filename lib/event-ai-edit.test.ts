@@ -12,6 +12,7 @@ import {
   consumeAiEditQuota,
   emptyAiEditQuotaState,
   evaluateAiEditQuota,
+  findAiEditKey,
   generateAiEditKeyMaterial,
   issueAiEditKey,
   jstDayKey,
@@ -55,9 +56,15 @@ function createFakeDb(seed: Record<string, Record<string, unknown>> = {}) {
 
   function docRef(path: string) {
     const id = path.split('/').pop() ?? path;
+    const segments = path.split('/');
     return {
       id,
       path,
+      // events/{eventId}/aiEditKeys/{keyId} の親チェーン
+      parent: {
+        parent:
+          segments.length >= 4 ? { id: segments[segments.length - 3] } : null,
+      },
       get: async () => {
         const entry = store.get(path);
         return {
@@ -83,12 +90,20 @@ function createFakeDb(seed: Record<string, Record<string, unknown>> = {}) {
         docRef(`${path}/${id ?? `auto-${++autoId}`}`),
       get: async () => {
         const prefix = `${path}/`;
-        const docs: { id: string; data: () => Record<string, unknown> }[] = [];
+        const docs: {
+          id: string;
+          data: () => Record<string, unknown>;
+          ref: ReturnType<typeof docRef>;
+        }[] = [];
         for (const [docPath, entry] of store) {
           if (!docPath.startsWith(prefix)) continue;
           const rest = docPath.slice(prefix.length);
           if (rest.includes('/')) continue;
-          docs.push({ id: rest, data: () => ({ ...entry.data }) });
+          docs.push({
+            id: rest,
+            data: () => ({ ...entry.data }),
+            ref: docRef(docPath),
+          });
         }
         return { docs };
       },
@@ -98,6 +113,23 @@ function createFakeDb(seed: Record<string, Record<string, unknown>> = {}) {
   type DocRef = ReturnType<typeof docRef>;
   const db = {
     collection: (name: string) => collectionRef(name),
+    collectionGroup: (name: string) => ({
+      where: (field: string, _op: string, value: unknown) => ({
+        get: async () => ({
+          docs: [...store.entries()]
+            .filter(
+              ([docPath, entry]) =>
+                docPath.split('/').includes(name) &&
+                entry.data[field] === value,
+            )
+            .map(([docPath, entry]) => ({
+              id: docPath.split('/').pop() ?? docPath,
+              data: () => ({ ...entry.data }),
+              ref: docRef(docPath),
+            })),
+        }),
+      }),
+    }),
     runTransaction: async (
       updateFunction: (transaction: {
         get: (ref: DocRef) => Promise<unknown>;
@@ -346,6 +378,38 @@ describe('AI編集キー（発行・照合・失効）', () => {
   it('無いキーの失効は false', async () => {
     const { db } = createFakeDb();
     expect(await revokeAiEditKey(db, EVENT_ID, 'aikey_missing')).toBe(false);
+  });
+
+  it('接続URL用に、キー単体から所属プロジェクトを引ける', async () => {
+    const { db } = createFakeDb();
+    const material = await issueAiEditKey(db, EVENT_ID, '自宅のClaude');
+    expect(await findAiEditKey(db, material.key)).toEqual({
+      eventId: EVENT_ID,
+      keyId: material.keyId,
+      label: '自宅のClaude',
+    });
+    expect(await findAiEditKey(db, 'wrong-key')).toBeNull();
+    expect(await findAiEditKey(db, '')).toBeNull();
+    expect(await findAiEditKey(db, null)).toBeNull();
+  });
+
+  it('失効したキーは接続URL用にも引けない', async () => {
+    const { db } = createFakeDb();
+    const material = await issueAiEditKey(db, EVENT_ID, 'AI');
+    await revokeAiEditKey(db, EVENT_ID, material.keyId);
+    expect(await findAiEditKey(db, material.key)).toBeNull();
+  });
+
+  it('期限切れ（expiresAt が過去）のキーは引けない', async () => {
+    const { db, store } = createFakeDb();
+    const material = await issueAiEditKey(db, EVENT_ID, 'AI');
+    const entry = store.get(keysPath(material.keyId));
+    if (entry) {
+      entry.data.expiresAt = {
+        toDate: () => new Date(Date.now() - 60_000),
+      };
+    }
+    expect(await findAiEditKey(db, material.key)).toBeNull();
   });
 });
 
