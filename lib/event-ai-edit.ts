@@ -14,7 +14,7 @@
 //   カウンタはキーのドキュメントに持つ（実用的な簡易実装）。
 // - aiEditKeys / aiEditLogs はリセット・終了削除の対象外
 //   （電話番号を含まない台帳。SNS キューキーと同じ扱い）。
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import {
   hashQueueKey,
@@ -71,6 +71,18 @@ export function generateAiEditKeyMaterial(): AiEditKeyMaterial {
     keyId: `aikey_${randomBytes(9).toString('hex')}`,
     key: randomBytes(32).toString('base64url'),
   };
+}
+
+/**
+ * キーの検索用ハッシュ（純粋関数）。キー単体から所属（プロジェクト・
+ * 参加店）を引くための索引で、参加店・協賛の自分専用キー
+ * （lib/exhibitor-ai-key.ts）が where 検索に使う。平文は256bitの
+ * ランダム値なので SHA-256 からの逆算は現実的でなく、検索用に使える。
+ * 本照合は従来どおり scrypt（keyHash）が担い、これはあくまで候補を
+ * 1件に絞るための索引。
+ */
+export function aiEditKeyLookupHash(key: string): string {
+  return createHash('sha256').update(key, 'utf8').digest('hex');
 }
 
 export type ParseAiEditKeyLabelResult =
@@ -373,6 +385,8 @@ export async function issueAiEditKey(
   const keyHash = await hashQueueKey(material.key);
   await keysRef(db, eventId).doc(material.keyId).set({
     keyHash,
+    // キー単体から所属を引くための検索用ハッシュ（初詣と同じ形）。
+    keyLookupHash: aiEditKeyLookupHash(material.key),
     label,
     createdAt: FieldValue.serverTimestamp(),
     lastUsedAt: null,
