@@ -17,6 +17,7 @@
 //   （電話番号を含まない台帳。reviews 等と同じ扱い）。
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { createAiConnectToken } from './ai-connect-token';
 
 export const EVENT_SOCIAL_POSTS_COLLECTION = 'socialPosts';
 export const EVENT_SOCIAL_QUEUE_KEYS_COLLECTION = 'socialQueueKeys';
@@ -141,6 +142,9 @@ export function sortSocialPostsOldestFirst(posts: SocialPost[]): SocialPost[] {
 export interface QueueKeyMaterial {
   keyId: string;
   key: string;
+  /** 連携URLのトークン（発行直後に一度だけ画面へ出す）。 */
+  connectToken?: string;
+  connectExpiresAt?: string;
 }
 
 /** 新しい連携キーの素材を生成する（純粋関数）。平文は一度だけ返す。 */
@@ -394,21 +398,37 @@ export async function markPostPosted(
 // ─── 連携キー（Firestore） ───
 
 /**
- * 連携キーを発行する。戻り値の key（平文）はこの一度だけ表示する前提。
- * ドキュメントにはハッシュだけを保存する。
+ * 連携キーを発行する。画面へ出すのは連携URLトークンだけ（キー平文は
+ * 連携URL本文の表示猶予内でのみ見え、発行APIの応答には含めない。
+ * 2026-12-25 石井さん: 投稿管理もURL発行の形にし、案内は連携URL本文へ）。
+ * ドキュメントにはキーのハッシュと、トークンのハッシュ・暗号化された
+ * キーだけを保存する。
  */
 export async function issueQueueKey(
   db: Firestore,
   eventId: string,
+  now: Date = new Date(),
 ): Promise<QueueKeyMaterial> {
   const material = generateQueueKeyMaterial();
   const keyHash = await hashQueueKey(material.key);
+  const connect = createAiConnectToken({
+    kind: 'social',
+    eventId,
+    keyId: material.keyId,
+    key: material.key,
+    now,
+  });
   await queueKeysRef(db, eventId).doc(material.keyId).set({
     keyHash,
+    ...connect.fields,
     createdAt: FieldValue.serverTimestamp(),
     revokedAt: null,
   });
-  return material;
+  return {
+    ...material,
+    connectToken: connect.token,
+    connectExpiresAt: connect.expiresAt,
+  };
 }
 
 function mapQueueKeySummary(

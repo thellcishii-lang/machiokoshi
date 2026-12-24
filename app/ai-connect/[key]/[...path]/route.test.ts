@@ -89,6 +89,24 @@ describe('aiConnectInternalPath', () => {
     ).toBe('/api/ai/v1/events/proj-1/coupons/c1');
   });
 
+  it('投稿キューは queue/setup-status/summary と完了報告だけ中継する', () => {
+    for (const path of [['queue'], ['setup-status'], ['summary']]) {
+      expect(
+        aiConnectInternalPath({ kind: 'social', eventId: 'p', path }),
+      ).toBe('/api/events/p/social-queue');
+    }
+    expect(
+      aiConnectInternalPath({
+        kind: 'social',
+        eventId: 'p',
+        path: ['queue', 'post-1', 'posted'],
+      }),
+    ).toBe('/api/events/p/social-queue/post-1/posted');
+    expect(
+      aiConnectInternalPath({ kind: 'social', eventId: 'p', path: ['coupons'] }),
+    ).toBeNull();
+  });
+
   it('参加店・協賛は /me 配下へ組み立てる', () => {
     expect(
       aiConnectInternalPath({ kind: 'exhibitor', eventId: 'p', path: ['me'] }),

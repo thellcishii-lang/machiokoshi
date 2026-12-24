@@ -5,13 +5,13 @@
 // ここで作った投稿は「投稿待ちキュー」に入るだけで、製品は Instagram に
 // 投稿しない。実際の投稿は管理人自身の Muse が、連携キーを使って
 // 朝・昼・夜にキューを確認し、投稿して「投稿済み」を付けに来る。
-// そのためこの画面には、投稿作成・投稿一覧に加えて、連携キーの
-// 発行／失効と、自分の Muse にそのまま渡せるセットアップ案内文
-// （コピー可能）を置く。キーの平文は発行直後だけ案内文に差し込み、
-// 画面に恒常表示はしない。
+// そのためこの画面には、投稿作成・投稿一覧に加えて、連携URLの
+// 発行／失効を置く（AI連携と同じURL発行の形、2026-12-25 石井さん）。
+// 案内は連携URLの本文に入っているため、画面には連携URLだけを
+// 発行直後に表示し、コピーしたら消す。
 // 画面の固定文は4言語辞書（lib/ui-text.ts の ADMIN_TEXT）。
 // ログイン後は共通シェル（components/AdminShell）を使う。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   User,
@@ -20,7 +20,6 @@ import {
   signOut,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
-import { AdminPasswordReset } from '@/components/AdminPasswordReset';
 import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
 import {
   ADMIN_CARD_BORDER,
@@ -36,10 +35,7 @@ import { adminText, uiText } from '@/lib/ui-text';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { resolveAppOrigin } from '@/lib/app-origin';
-import {
-  buildSocialQueueInstructions,
-  socialQueueEndpoints,
-} from '@/lib/event-social-instructions';
+import { buildAiConnectUrl } from '@/lib/event-ai-edit-guide';
 import { AdminNav } from '../AdminNav';
 
 interface SocialPostItem {
@@ -170,7 +166,7 @@ export default function EventSocialAdminPage() {
   const [keys, setKeys] = useState<QueueKeyItem[]>([]);
   const [issuing, setIssuing] = useState(false);
   const [keyMessage, setKeyMessage] = useState('');
-  const [justIssuedKey, setJustIssuedKey] = useState<string | null>(null);
+  const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -338,7 +334,7 @@ export default function EventSocialAdminPage() {
         method: 'POST',
         body: JSON.stringify({}),
       });
-      if (typeof data.key === 'string') setJustIssuedKey(data.key);
+      if (typeof data.connectToken === 'string') setIssuedToken(data.connectToken);
       setKeyMessage(adminText(locale, 'socialKeyIssued'));
       await loadKeys();
     } catch (e) {
@@ -366,22 +362,20 @@ export default function EventSocialAdminPage() {
     }
   };
 
-  const instructions = useMemo(
-    () =>
-      buildSocialQueueInstructions({
-        endpoints: socialQueueEndpoints(resolveAppOrigin(), eventId),
-        key: justIssuedKey,
-      }),
-    [eventId, justIssuedKey],
-  );
+  const connectionUrl =
+    issuedToken && typeof window !== 'undefined'
+      ? buildAiConnectUrl(resolveAppOrigin(), issuedToken)
+      : null;
 
-  const handleCopyInstructions = async () => {
+  const handleCopyUrl = async () => {
+    if (!connectionUrl) return;
     try {
-      await navigator.clipboard.writeText(instructions);
+      await navigator.clipboard.writeText(connectionUrl);
+      setIssuedToken(null);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // クリップボードが使えない環境ではテキストエリアから手でコピーしてもらう
+      // クリップボードが使えない環境では表示を残し、手でコピーしてもらう
     }
   };
 
@@ -408,7 +402,6 @@ export default function EventSocialAdminPage() {
             </span>
           </button>
           {message && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{message}</p>}
-          <AdminPasswordReset locale={locale} email={email} />
         </section>
       </main>
     );
@@ -420,7 +413,7 @@ export default function EventSocialAdminPage() {
       email={user.email}
       onLogout={() => void signOut(auth)}
       languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
-      nav={<AdminNav eventId={eventId} eventName={eventName} current="⑥" locale={locale} />}
+      nav={<AdminNav eventId={eventId} eventName={eventName} current="⑤" locale={locale} />}
     >
       <h1 style={adminPageTitleStyle}>{adminText(locale, 'socialPageTitle')}</h1>
       <CapWarningBanner locale={locale} />
@@ -606,6 +599,56 @@ export default function EventSocialAdminPage() {
         {keyMessage && (
           <p style={{ fontSize: 13.5, color: '#334155', marginTop: 10 }}>{keyMessage}</p>
         )}
+        {issuedToken && connectionUrl && (
+          <div
+            style={{
+              marginTop: 16,
+              padding: 16,
+              borderRadius: 12,
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fde68a',
+            }}
+          >
+            <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>
+              {adminText(locale, 'socialConnectUrlLabel')}
+            </span>
+            <p
+              style={{
+                fontSize: 13,
+                lineHeight: 1.6,
+                wordBreak: 'break-all',
+                backgroundColor: '#ffffff',
+                border: '1px solid #E8DCC4',
+                borderRadius: 8,
+                padding: '10px 12px',
+                marginTop: 6,
+                marginBottom: 0,
+              }}
+            >
+              {connectionUrl}
+            </p>
+            <button
+              onClick={() => void handleCopyUrl()}
+              style={{
+                ...primaryButtonStyle,
+                marginTop: 10,
+                width: '100%',
+                padding: '16px 22px',
+                fontSize: 16,
+              }}
+            >
+              {adminText(locale, 'socialCopyButton')}
+            </button>
+            <p style={{ fontSize: 12.5, color: '#92400e', marginTop: 10 }}>
+              {adminText(locale, 'socialConnectUrlNote')}
+            </p>
+          </div>
+        )}
+        {copied && (
+          <p style={{ fontSize: 13.5, color: '#334155', marginTop: 10 }}>
+            {adminText(locale, 'socialCopied')}
+          </p>
+        )}
         {keys.length === 0 ? (
           <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 14 }}>
             {adminText(locale, 'socialKeysEmpty')}
@@ -660,30 +703,6 @@ export default function EventSocialAdminPage() {
         )}
       </section>
 
-      <section style={{ ...cardStyle, padding: '18px 20px', marginTop: 16 }}>
-        <h2 style={sectionTitleStyle}>{adminText(locale, 'socialSetupTitle')}</h2>
-        <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.7, margin: '0 0 12px' }}>
-          {adminText(locale, 'socialSetupNote')}
-        </p>
-        <textarea
-          readOnly
-          value={instructions}
-          style={{
-            ...inputStyle,
-            minHeight: 300,
-            resize: 'vertical',
-            fontFamily: 'monospace',
-            fontSize: 12.5,
-            lineHeight: 1.7,
-          }}
-          onFocus={(e) => e.target.select()}
-        />
-        <div style={{ marginTop: 12 }}>
-          <button onClick={() => void handleCopyInstructions()} style={secondaryButtonStyle}>
-            {copied ? adminText(locale, 'socialCopied') : adminText(locale, 'socialCopyButton')}
-          </button>
-        </div>
-      </section>
     </AdminShell>
   );
 }

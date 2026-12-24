@@ -70,7 +70,7 @@ function isPrefetch(request: Request): boolean {
  * 遡行・空・不正なセグメントは null。
  */
 export function aiConnectInternalPath(input: {
-  kind: 'organizer' | 'exhibitor';
+  kind: 'organizer' | 'exhibitor' | 'social';
   eventId: string;
   path: string[];
 }): string | null {
@@ -96,6 +96,27 @@ export function aiConnectInternalPath(input: {
   }
   if (segments.length === 0) return null;
   const encoded = segments.map((segment) => encodeURIComponent(segment));
+  if (input.kind === 'social') {
+    // Instagram投稿キュー: /queue・/setup-status・/summary はキュー確認、
+    // /queue/{postId}/posted は完了報告へ中継する。
+    const base = `/api/events/${encodeURIComponent(input.eventId)}/social-queue`;
+    if (
+      segments.length === 1 &&
+      (segments[0] === 'queue' ||
+        segments[0] === 'setup-status' ||
+        segments[0] === 'summary')
+    ) {
+      return base;
+    }
+    if (
+      segments.length === 3 &&
+      segments[0] === 'queue' &&
+      segments[2] === 'posted'
+    ) {
+      return `${base}/${encoded[1]}/posted`;
+    }
+    return null;
+  }
   if (input.kind === 'organizer') {
     const base = `/api/ai/v1/events/${encodeURIComponent(input.eventId)}`;
     if (segments.length === 1 && segments[0] === 'summary') return base;
@@ -139,7 +160,11 @@ async function handle(
     }
     const query = new URL(request.url).search;
     const headers = new Headers();
-    headers.set('x-ai-key', opened.key);
+    if (opened.kind === 'social') {
+      headers.set('x-queue-key', opened.key);
+    } else {
+      headers.set('x-ai-key', opened.key);
+    }
     const contentType = request.headers.get('content-type');
     if (contentType) headers.set('content-type', contentType);
     const accept = request.headers.get('accept');
