@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   updateEvent: vi.fn(),
   recordAiEditLog: vi.fn(),
   findOrganizerByOwnerUid: vi.fn(),
+  getSitePreviewRecord: vi.fn(),
+  saveSitePreviewDraft: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
@@ -27,6 +29,26 @@ vi.mock('@/lib/organizers', () => ({
 vi.mock('@/lib/event-ai-edit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/event-ai-edit')>()),
   recordAiEditLog: mocks.recordAiEditLog,
+}));
+
+vi.mock('@/lib/site-preview', () => ({
+  getSitePreviewRecord: mocks.getSitePreviewRecord,
+  saveSitePreviewDraft: mocks.saveSitePreviewDraft,
+  mergeDraftOverEvent: (
+    event: Record<string, unknown>,
+    draft: {
+      settings: Record<string, unknown>;
+      bandDisplayName: string | null;
+      seo: { title: string | null; description: string | null; keywords: string | null };
+    },
+  ) => ({
+    ...event,
+    ...draft.settings,
+    bandDisplayName: draft.bandDisplayName,
+    siteSeoTitle: draft.seo.title,
+    siteSeoDescription: draft.seo.description,
+    siteSeoKeywords: draft.seo.keywords,
+  }),
 }));
 
 import { GET, PUT } from './route';
@@ -82,6 +104,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.updateEvent.mockResolvedValue(undefined);
   mocks.recordAiEditLog.mockResolvedValue(undefined);
+  mocks.getSitePreviewRecord.mockResolvedValue(null);
+  mocks.saveSitePreviewDraft.mockResolvedValue(undefined);
   guardOk();
 });
 
@@ -354,5 +378,80 @@ describe('PUT の SEO 設定（seo）', () => {
       shopMode: 'paid',
       shopChatPrice: 1000,
     });
+  });
+});
+
+describe('site-settings?target=preview（プレビュー下書き）', () => {
+  function previewPutRequest(body: unknown) {
+    return new Request(
+      `http://localhost/api/ai/v1/events/${EVENT_ID}/site-settings?target=preview`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-AI-Key': 'secret' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  it('PUT は本番ではなく下書きへ保存し、target=preview を返す', async () => {
+    const response = await PUT(
+      previewPutRequest({ ...BASE_SETTINGS, themeColor: '#c73e2c' }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.target).toBe('preview');
+    expect(body.summary).toContain('プレビュー下書き:');
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+    expect(mocks.saveSitePreviewDraft).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({
+        settings: expect.objectContaining({ themeColor: '#c73e2c' }),
+      }),
+    );
+  });
+
+  it('GET は下書きの現在値を返す（下書きが無ければ本番の現在値）', async () => {
+    mocks.getSitePreviewRecord.mockResolvedValue({
+      draft: {
+        settings: { ...BASE_SETTINGS, themeColor: '#c73e2c' },
+        bandDisplayName: '下書きの帯',
+        seo: { title: '下書きタイトル', description: null, keywords: null },
+      },
+      updatedAt: '2026-12-24T10:00:00.000Z',
+      tokenHash: null,
+      tokenExpiresAt: null,
+    });
+    const response = await GET(
+      new Request(
+        `http://localhost/api/ai/v1/events/${EVENT_ID}/site-settings?target=preview`,
+        { headers: { 'X-AI-Key': 'secret' } },
+      ),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.target).toBe('preview');
+    expect(body.hasDraft).toBe(true);
+    expect(body.themeColor).toBe('#c73e2c');
+    expect(body.bandDisplayName).toBe('下書きの帯');
+    expect(body.seo.title).toBe('下書きタイトル');
+  });
+
+  it('target が不正なら 400 で断り、本番にも下書きにも書かない', async () => {
+    const response = await PUT(
+      new Request(
+        `http://localhost/api/ai/v1/events/${EVENT_ID}/site-settings?target=staging`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-AI-Key': 'secret' },
+          body: JSON.stringify({ ...BASE_SETTINGS }),
+        },
+      ),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+    expect(mocks.saveSitePreviewDraft).not.toHaveBeenCalled();
   });
 });

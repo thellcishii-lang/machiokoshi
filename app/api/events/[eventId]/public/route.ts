@@ -13,18 +13,34 @@ import {
   SITE_OPEN_ROOM_ID,
 } from '@/lib/event-chat';
 import { listOpenChatMessages } from '@/lib/event-chat-store';
+import {
+  mergeDraftOverEvent,
+  resolvePreviewDraft,
+} from '@/lib/site-preview';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ eventId: string }> },
 ) {
   const { eventId } = await params;
-  const event = await getEvent(eventId);
-  if (!event) {
+  const productionEvent = await getEvent(eventId);
+  if (!productionEvent) {
     return NextResponse.json({ error: 'イベントが見つかりません' }, { status: 404 });
   }
+  // プレビュー編集（下書き）: ?preview=<token> が有効なときだけ、
+  // 下書きを表示設定に重ねて返し event.preview=true を付ける。
+  // トークンが無効・期限切れ・下書きが無いときはエラーにせず、
+  // 本番の内容をそのまま返す（本家は preview の有無で表示を切り替える。
+  // ページ移動時のトークン引き継ぎは本家が Referer から行う）。
+  const previewToken = new URL(request.url).searchParams.get('preview');
+  const draft = previewToken
+    ? await resolvePreviewDraft(eventId, previewToken)
+    : null;
+  const event = draft
+    ? mergeDraftOverEvent(productionEvent, draft)
+    : productionEvent;
   // 登録の本人確認方式（契約のデータ上のスイッチ）。来場者画面は
   // これで電話入力フローと端末認証フローを出し分ける。画面に
   // 切り替え UI は無く、契約レコードの値がそのまま効く。
@@ -62,6 +78,8 @@ export async function GET(
     // と同じ値を両方に出す（既存項目はすべて event 配下のため）。
     organizer,
     event: {
+      // プレビュー下書きを表示しているときだけ true（本番表示では出さない）
+      ...(draft ? { preview: true } : {}),
       name: event.name,
       startDate: event.startDate,
       endDate: event.endDate,

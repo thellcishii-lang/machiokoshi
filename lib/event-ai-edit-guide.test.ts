@@ -101,6 +101,17 @@ describe('event-ai-edit-guide', () => {
     expect(guide).toContain('まずサイト設定を取得して `colorRequest` を確認');
   });
 
+  it('プレビュー編集（?target=preview と本番反映）の説明がある', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
+    expect(endpoints.sitePreviewPublish).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/site-preview/publish',
+    );
+    expect(guide).toContain('プレビュー編集（site-settings の `?target=preview`）');
+    expect(guide).toContain('その場で（数秒以内に）自動で反映されます');
+    expect(guide).toContain('本番への反映は、管理人が「本番に反映して」などと明示したときだけ');
+  });
+
   it('ガイド付きセットアップの章があり、画像の受け渡しまで書かれている', () => {
     const guide = buildAiEditGuide('https://example.com');
     const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');

@@ -25,7 +25,6 @@ import {
   signOut,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
-import { AdminPasswordReset } from '@/components/AdminPasswordReset';
 import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
 import {
   ADMIN_CARD_BORDER,
@@ -48,6 +47,7 @@ import { SeoSection } from './SeoSection';
 import { CustomDomainSection } from './CustomDomainSection';
 import { ChatSection } from './ChatSection';
 import { ThemeColorPopup } from './ThemeColorPopup';
+import { SitePreviewOverlay } from './SitePreviewOverlay';
 import { specialSiteUrl } from '@/lib/special-site';
 import { eventShopApplyUrl } from '@/lib/app-origin';
 import {
@@ -226,6 +226,14 @@ export default function SiteEditAdminPage() {
   const [iconMessage, setIconMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+  /** 全画面プレビュー編集（開いている間だけ値が入る）。 */
+  const [preview, setPreview] = useState<{
+    previewUrl: string;
+    themeColor: string | null;
+    updatedAt: string | null;
+  } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewMessage, setPreviewMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrubFileInputRef = useRef<HTMLInputElement | null>(null);
   const iconFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -371,6 +379,29 @@ export default function SiteEditAdminPage() {
   useEffect(() => {
     if (user) void loadSettings();
   }, [user, loadSettings]);
+
+  // 全画面プレビューを開く。下書きを用意し（無ければ本番の現在値で
+  // 作成）、トークン付きプレビューURLを受け取る。
+  const openPreview = async () => {
+    setPreviewBusy(true);
+    setPreviewMessage('');
+    try {
+      const data = await callApi(`/api/events/${eventId}/site-preview`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'open' }),
+      });
+      setPreview({
+        previewUrl: String(data.previewUrl),
+        themeColor:
+          typeof data.themeColor === 'string' ? data.themeColor : null,
+        updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
+      });
+    } catch {
+      setPreviewMessage(adminText(locale, 'sitePreviewOpenFailed'));
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
 
   const handleLogin = async () => {
     setLoginBusy(true);
@@ -678,7 +709,6 @@ export default function SiteEditAdminPage() {
             </span>
           </button>
           {loginMessage && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{loginMessage}</p>}
-          <AdminPasswordReset locale={locale} email={email} />
         </section>
       </main>
     );
@@ -705,6 +735,21 @@ export default function SiteEditAdminPage() {
           {adminText(locale, 'specialSiteOpen')} ↗
         </a>
       </p>
+      <div style={{ marginTop: 14 }}>
+        <button
+          type="button"
+          style={primaryButtonStyle}
+          disabled={previewBusy}
+          onClick={() => void openPreview()}
+        >
+          <span style={adminButtonContentStyle}>
+            {previewBusy && <ButtonSpinner />}
+            {adminText(locale, 'sitePreviewEditButton')}
+          </span>
+        </button>
+        <p style={noteTextStyle}>{adminText(locale, 'sitePreviewEditNote')}</p>
+        {previewMessage && <p style={adminErrorTextStyle}>{previewMessage}</p>}
+      </div>
       {loadMessage && <p style={adminErrorTextStyle}>{loadMessage}</p>}
 
       <section style={{ marginTop: 22 }}>
@@ -1365,6 +1410,22 @@ export default function SiteEditAdminPage() {
         <h2 style={sectionTitleStyle}>{adminText(locale, 'customDomainTitle')}</h2>
         <CustomDomainSection eventId={eventId} locale={locale} callApi={callApi} />
       </section>
+
+      {preview && (
+        <SitePreviewOverlay
+          locale={locale}
+          eventId={eventId}
+          previewUrl={preview.previewUrl}
+          initialThemeColor={preview.themeColor}
+          initialUpdatedAt={preview.updatedAt}
+          callApi={callApi}
+          onClose={() => setPreview(null)}
+          onPublished={() => {
+            setPreview(null);
+            void loadSettings();
+          }}
+        />
+      )}
     </AdminShell>
   );
 }
