@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   findOrganizerByOwnerUid: vi.fn(),
   listSitePages: vi.fn(),
   listOpenChatMessages: vi.fn(),
+  resolvePreviewDraft: vi.fn(),
 }));
 
 vi.mock('@/lib/event-store', () => ({
@@ -26,6 +27,24 @@ vi.mock('@/lib/firebase-admin', () => ({
 }));
 vi.mock('@/lib/organizers', () => ({
   findOrganizerByOwnerUid: mocks.findOrganizerByOwnerUid,
+}));
+vi.mock('@/lib/site-preview', () => ({
+  resolvePreviewDraft: mocks.resolvePreviewDraft,
+  // 重ね合わせ自体は lib/site-preview.test.ts で検証する。ここでは
+  // ルートが下書きの値を公開ペイロードへ流すことだけを見る。
+  mergeDraftOverEvent: (
+    event: Record<string, unknown>,
+    draft: {
+      settings: Record<string, unknown>;
+      bandDisplayName: string | null;
+      seo: { title: string | null };
+    },
+  ) => ({
+    ...event,
+    ...draft.settings,
+    bandDisplayName: draft.bandDisplayName,
+    siteSeoTitle: draft.seo.title,
+  }),
 }));
 
 import { GET } from './route';
@@ -77,6 +96,7 @@ beforeEach(() => {
   mocks.findOrganizerByOwnerUid.mockResolvedValue(null);
   mocks.listSitePages.mockResolvedValue([]);
   mocks.listOpenChatMessages.mockResolvedValue([]);
+  mocks.resolvePreviewDraft.mockResolvedValue(null);
 });
 
 describe('GET /api/events/[eventId]/public', () => {
@@ -532,6 +552,58 @@ describe('GET /api/events/[eventId]/public', () => {
     });
     const data = await response.json();
     expect(data.event.gachaEnabled).toBe(false);
+  });
+
+  it('プレビュートークンが有効なら下書きを重ねて preview=true を返す', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWith({ themeColor: '#8b5e34', siteDescription: '本番の紹介文' }),
+    );
+    mocks.resolvePreviewDraft.mockResolvedValue({
+      settings: {
+        ...eventWith({}),
+        themeColor: '#c73e2c',
+        siteDescription: '下書きの紹介文',
+      },
+      bandDisplayName: '下書きの帯',
+      seo: { title: '下書きタイトル', description: null, keywords: null },
+    });
+    const response = await GET(
+      new Request('http://localhost/api?preview=token-1'),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(mocks.resolvePreviewDraft).toHaveBeenCalledWith(EVENT_ID, 'token-1');
+    expect(data.event.preview).toBe(true);
+    expect(data.event.themeColor).toBe('#c73e2c');
+    expect(data.event.siteDescription).toBe('下書きの紹介文');
+    expect(data.event.bandDisplayName).toBe('下書きの帯');
+    expect(data.event.siteSeo.title).toBe('下書きタイトル');
+  });
+
+  it('プレビュートークンが無効なら本番をそのまま返し preview を出さない', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWith({ themeColor: '#8b5e34', siteDescription: '本番の紹介文' }),
+    );
+    mocks.resolvePreviewDraft.mockResolvedValue(null);
+    const response = await GET(
+      new Request('http://localhost/api?preview=expired-token'),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.event.preview).toBeUndefined();
+    expect(data.event.themeColor).toBe('#8b5e34');
+    expect(data.event.siteDescription).toBe('本番の紹介文');
+  });
+
+  it('トークンが無ければ下書きを見に行かない', async () => {
+    mocks.getEvent.mockResolvedValue(eventWith({}));
+    const response = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.resolvePreviewDraft).not.toHaveBeenCalled();
   });
 
 });

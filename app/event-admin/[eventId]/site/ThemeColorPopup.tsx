@@ -14,6 +14,10 @@
 // 開閉と位置はこの部品内の state だけに持ち、保存はしない。
 // 「AIに伝える」は、選んだ色を colorRequest に保存する
 // 別経路。連携中の AI が色の変更を頼まれたときに、その色を読む。
+// プレビュー編集画面（SitePreviewOverlay）でも使う。その場合は
+// wheelInitiallyOpen=false（「カラーホイール」ボタンで開く）、
+// showColorRequest=false、initialPosition='bottom-left' で開く。
+// パネルは右下のつまみでリサイズもできる（画面内に収まる範囲）。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { adminText } from '@/lib/ui-text';
@@ -61,6 +65,8 @@ const SITE_THEME_COLOR_NAMED_PRESETS = [
 ] as const;
 
 const PANEL_WIDTH = 344;
+const PANEL_MIN_WIDTH = 280;
+const PANEL_MIN_HEIGHT = 300;
 
 export function ThemeColorPopup({
   locale,
@@ -71,10 +77,16 @@ export function ThemeColorPopup({
   onApply,
   onClose,
   boundsRef,
-  colorRequest,
+  colorRequest = null,
   onSendColorRequest,
-  colorRequestBusy,
-  colorRequestMessage,
+  colorRequestBusy = false,
+  colorRequestMessage = '',
+  wheelInitiallyOpen = true,
+  wheelNote,
+  showColorRequest = true,
+  initialPosition = 'bounds',
+  zIndex = 40,
+  onInteractChange,
 }: {
   locale: Locale;
   /** 現在のテーマカラー（未設定は null） */
@@ -89,13 +101,28 @@ export function ThemeColorPopup({
   /** 開いた直後の表示位置の基準になる要素（テーマカラー欄） */
   boundsRef: RefObject<HTMLElement | null>;
   /** AIへ伝えた色のリクエスト（未送信は null） */
-  colorRequest: SiteColorRequest | null;
+  colorRequest?: SiteColorRequest | null;
   /** 「AIに伝える」押下（現在選んでいる色をリクエストとして保存する） */
-  onSendColorRequest: () => void;
+  onSendColorRequest?: () => void;
   /** 色リクエストの保存中 */
-  colorRequestBusy: boolean;
+  colorRequestBusy?: boolean;
   /** 色リクエストの保存結果の案内（成功・失敗の文面。無ければ空） */
-  colorRequestMessage: string;
+  colorRequestMessage?: string;
+  /**
+   * カラーホイールを最初から開いておくか（既定 true = 編集画面の従来表示。
+   * プレビュー編集では false で、「カラーホイール」ボタンで開く）。
+   */
+  wheelInitiallyOpen?: boolean;
+  /** ホイール下の案内文（省略時は編集画面向けの既定文） */
+  wheelNote?: string;
+  /** 「AIに伝える」欄を出すか（プレビュー編集では出さない） */
+  showColorRequest?: boolean;
+  /** 開いた直後の位置（bounds = 基準要素の右上、bottom-left = 画面左下） */
+  initialPosition?: 'bounds' | 'bottom-left';
+  /** 重なり順（全画面プレビューの上に出す場合は大きくする） */
+  zIndex?: number;
+  /** ドラッグ／リサイズ中かどうか（親の自動再読み込みを止めるため） */
+  onInteractChange?: (active: boolean) => void;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   /** パネルの左上位置（画面＝ビューポート基準）。null = 初期配置の前。 */
@@ -104,6 +131,19 @@ export function ThemeColorPopup({
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
   /** 初期配置をしたかどうか（マウント時に1回だけ）。 */
   const placedRef = useRef(false);
+  /** カラーホイールを開いているか。 */
+  const [wheelOpen, setWheelOpen] = useState(wheelInitiallyOpen);
+  /** リサイズ後の大きさ（null = 既定の幅・内容なりの高さ）。 */
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
+  /** リサイズ中の開始位置と開始時の大きさ。 */
+  const resizeRef = useRef<{
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
+  } | null>(null);
 
   /** 画面（ビューポート）の内側に収まるよう位置を丸める。 */
   const clampPos = (x: number, y: number) => {
@@ -125,6 +165,12 @@ export function ThemeColorPopup({
     placedRef.current = true;
     const panel = panelRef.current;
     if (!panel) return;
+    if (initialPosition === 'bottom-left') {
+      setPos(
+        clampPos(16, window.innerHeight - panel.offsetHeight - 84),
+      );
+      return;
+    }
     const boundsRect = boundsRef.current?.getBoundingClientRect();
     const x = boundsRect
       ? boundsRect.right - panel.offsetWidth - 12
@@ -160,6 +206,7 @@ export function ThemeColorPopup({
     // 掴んだ瞬間の見た目の位置（ビューポート基準）をそのまま引き継ぐ。
     setPos(clampPos(panelRect.left, panelRect.top));
     e.currentTarget.setPointerCapture(e.pointerId);
+    onInteractChange?.(true);
   };
 
   const handleHeaderPointerMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -169,7 +216,57 @@ export function ThemeColorPopup({
   };
 
   const endDrag = () => {
+    if (dragRef.current) onInteractChange?.(false);
     dragRef.current = null;
+  };
+
+  // 右下のつまみでリサイズする。画面（ビューポート）の内側に収まる
+  // 範囲に制限し、最小の大きさも守る。
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    e.preventDefault();
+    resizeRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startWidth: panel.offsetWidth,
+      startHeight: panel.offsetHeight,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    onInteractChange?.(true);
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const resize = resizeRef.current;
+    const panel = panelRef.current;
+    if (!resize || !panel) return;
+    const rect = panel.getBoundingClientRect();
+    const maxWidth = Math.max(
+      PANEL_MIN_WIDTH,
+      window.innerWidth - rect.left - 8,
+    );
+    const maxHeight = Math.max(
+      PANEL_MIN_HEIGHT,
+      window.innerHeight - rect.top - 8,
+    );
+    setSize({
+      width: Math.min(
+        Math.max(PANEL_MIN_WIDTH, resize.startWidth + (e.clientX - resize.startX)),
+        maxWidth,
+      ),
+      height: Math.min(
+        Math.max(
+          PANEL_MIN_HEIGHT,
+          resize.startHeight + (e.clientY - resize.startY),
+        ),
+        maxHeight,
+      ),
+    });
+  };
+
+  const endResize = () => {
+    if (resizeRef.current) onInteractChange?.(false);
+    resizeRef.current = null;
   };
 
   return (
@@ -180,7 +277,8 @@ export function ThemeColorPopup({
       style={{
         position: 'fixed',
         ...(pos ? { left: pos.x, top: pos.y } : { top: 12, right: 12 }),
-        width: PANEL_WIDTH,
+        width: size?.width ?? PANEL_WIDTH,
+        height: size?.height,
         maxWidth: 'calc(100vw - 16px)',
         maxHeight: 'calc(100dvh - 24px)',
         display: 'flex',
@@ -189,7 +287,7 @@ export function ThemeColorPopup({
         border: '1px solid #e2e8f0',
         borderRadius: 16,
         boxShadow: '0 12px 32px rgba(15, 23, 42, 0.28)',
-        zIndex: 40,
+        zIndex,
         overflow: 'hidden',
       }}
     >
@@ -239,12 +337,47 @@ export function ThemeColorPopup({
           minHeight: 0,
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <ThemeColorWheel color={color} locale={locale} onPick={onApply} />
-        </div>
-        <p style={{ fontSize: 13, color: '#475569', marginTop: 12 }}>
-          {adminText(locale, 'themeColorWheelNote')}
-        </p>
+        <button
+          type="button"
+          aria-expanded={wheelOpen}
+          aria-pressed={wheelOpen}
+          onClick={() => setWheelOpen((open) => !open)}
+          style={{
+            ...smallButtonStyle,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 7,
+            backgroundColor: wheelOpen ? '#f1f5f9' : '#ffffff',
+          }}
+        >
+          <span
+            style={{
+              width: 14,
+              height: 14,
+              borderRadius: '50%',
+              background:
+                'conic-gradient(#c73e2c, #d9a62e, #6f7d3c, #2f4a67, #83406a, #c73e2c)',
+              border: '1px solid rgba(15, 23, 42, 0.25)',
+            }}
+          />
+          {adminText(locale, 'themeColorWheelToggleButton')}
+        </button>
+        {wheelOpen && (
+          <>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                marginTop: 12,
+              }}
+            >
+              <ThemeColorWheel color={color} locale={locale} onPick={onApply} />
+            </div>
+            <p style={{ fontSize: 13, color: '#475569', marginTop: 12 }}>
+              {wheelNote ?? adminText(locale, 'themeColorWheelNote')}
+            </p>
+          </>
+        )}
         <div
           style={{
             display: 'flex',
@@ -369,6 +502,7 @@ export function ThemeColorPopup({
         <p style={{ fontSize: 13, color: '#475569', marginTop: 12 }}>
           {color ?? adminText(locale, 'themeColorUnset')}
         </p>
+        {showColorRequest && (
         <div
           style={{
             marginTop: 16,
@@ -422,7 +556,28 @@ export function ThemeColorPopup({
             </p>
           )}
         </div>
+        )}
       </div>
+      <div
+        role="presentation"
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={endResize}
+        onPointerCancel={endResize}
+        style={{
+          position: 'absolute',
+          right: 0,
+          bottom: 0,
+          width: 28,
+          height: 28,
+          cursor: 'nwse-resize',
+          touchAction: 'none',
+          background:
+            'linear-gradient(135deg, transparent 55%, #cbd5e1 55%, #cbd5e1 65%, transparent 65%, transparent 75%, #cbd5e1 75%, #cbd5e1 85%, transparent 85%)',
+          borderBottomRightRadius: 16,
+        }}
+      />
     </div>
   );
 }

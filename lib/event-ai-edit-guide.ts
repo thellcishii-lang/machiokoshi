@@ -26,6 +26,7 @@ export function aiEditEndpoints(origin: string, eventId: string) {
     setupStatus: `${base}/setup-status`,
     images: `${base}/images`,
     siteSettings: `${base}/site-settings`,
+    sitePreviewPublish: `${base}/site-preview/publish`,
     notices: `${base}/notices`,
     notice: `${base}/notices/{noticeId}`,
     sitePages: `${base}/site-pages`,
@@ -104,6 +105,7 @@ export function buildAiEditGuide(origin: string): string {
 | セットアップ状況（ガイド付きセットアップ用） | GET ${ep.setupStatus} |
 | 画像のアップロード | POST ${ep.images} |
 | サイト表示設定の取得・更新 | GET / PUT ${ep.siteSettings} |
+| プレビュー下書きの本番反映（確認必須） | POST ${ep.sitePreviewPublish} |
 | 追加事項の取得・追加 | GET / POST ${ep.notices} |
 | 追加事項の変更・削除（削除は確認必須） | PUT / DELETE ${ep.notice} |
 | 説明ページの取得・作成 | GET / POST ${ep.sitePages} |
@@ -131,6 +133,7 @@ export function buildAiEditGuide(origin: string): string {
 ## 編集のしかた（対象ごとの注意）
 
 - **サイト表示設定（site-settings）**: 特設サイトの見た目まわり（紹介文・ご当地グルメの定義・主催者ページの名前 organizerName／紹介文 organizerProfile／連絡先 organizerContact・ヒーロー画像・トップ画像（単独/スクラブ）・アイコン・テーマカラー・追加事項・トップの説明ブロック）です。主催者ページの3項目は PUT で省略すると現在値が保持され、空文字を送ると未設定に戻ります。PUT は表示設定一式の置き換えです。部分だけ変えたい場合も、先に GET で現在値を取得し、変える項目以外はそのまま含めて送ってください。広告・トップ掲載・料金などの設定はこのAPIでは扱えません。
+- **プレビュー編集（site-settings の \`?target=preview\`）**: 特設サイトの表示設定は、本番にすぐ出さずに「プレビュー下書き」として編集できます。管理人が「まずプレビューで見たい」「本番に出す前に確認したい」と言ったときや、管理画面の「プレビューで編集」を開いているときは、サイト表示設定の GET / PUT に \`?target=preview\` を付けて下書きを読み書きしてください（付けない場合は従来どおり本番を直接編集します）。下書きがまだ無い場合、GET は本番の現在値を返し、最初の PUT で本番の現在値を土台に下書きが作られます（応答に \`target: "preview"\` が付きます）。**下書きへの書き込みは、管理人が開いているプレビュー画面にその場で（数秒以内に）自動で反映されます。**管理人と話しながら直すときは、書き込んだら「プレビューに反映しました。見てみてください」と伝えてください。下書きの内容は本番の特設サイトには出ていません。**本番への反映は、管理人が「本番に反映して」などと明示したときだけ**、POST ${ep.sitePreviewPublish} に \`{ "confirmed": true }\` を送って行ってください（確認が無い場合は 409 で断られます）。反映すると下書きは消えます。管理人が管理画面の「本番に反映」ボタンで反映する場合もあるため、反映の前に下書きの内容を一言で伝えて確認を取ってください。
 - **サイトの色（site-settings の \`colors\` 項目）**: 特設サイトのエリア別の色です。\`{ "registerButton", "pageBackground", "themeBox", "chatBox", "couponButton" }\` の5キーで、各キーはそのエリアのベースカラー（#RRGGBB）です。registerButton = お客さんの登録ボタン、pageBackground = ページ全体の背景、themeBox = お題の箱、chatBox = オープンチャットの箱、couponButton = クーポンの「取得する」ボタン。**設定するのはベースカラーだけで、文字色やボタンの濃淡はベースカラーに調和するよう自動で計算されます**（文字色などを個別に指定することはできません）。各キーが \`null\` のエリアは既定の見た目になり、\`colors\` 自体を \`null\` にすると全エリアが既定に戻ります。PUT で \`colors\` を省略すると現在値が保持されます。**色は管理人から指示があったときだけ変更してください。**
 - **色のリクエスト（site-settings の \`colorRequest\` 項目）**: 管理人が管理画面のカラーホイールで色を選び、「AIに伝える」を押したときに保存される色です。\`{ "hex": "#RRGGBB", "area": "theme", "updatedAt": "ISO形式の日時" }\` の形で、最新の1件だけが入ります（未送信なら \`null\`）。**管理人から色の変更を頼まれたら、まずサイト設定を取得して \`colorRequest\` を確認し、入っていればその色を使ってください。** area が \`"theme"\` のときは \`themeColor\` に、area が colors のキー（registerButton / pageBackground / themeBox / chatBox / couponButton）のときは \`colors\` のそのキーに、hex の色を設定します。適用は通常のサイト設定の更新（PUT）で行い、その際 \`colorRequest\` は消さずにそのまま含めて送ってください（省略しても現在値は保持されます）。
 - **画像のアップロード（images）**: 管理人からチャットで受け取った画像を、マルチパート形式（項目名 \`file\`）で POST してください（jpg / png / webp、1枚5MBまで）。応答の \`url\` を、対象の項目（site-settings の topVisual.images や heroImageUrl、説明ページの topImageUrl / blocks の imageUrl、クーポンや参加店の画像など）に設定してください。アップロードしただけでは表示は変わりません。画像のURLは必ずこのアップロードで得たもの（または管理人が指定した https のURL）を使い、外部の画像URLを勝手に作らないでください。
