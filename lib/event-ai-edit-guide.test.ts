@@ -3,16 +3,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   aiEditEndpoints,
-  buildAiConnectPage,
   buildAiConnectUrl,
   buildAiConnectionMessage,
   buildAiEditGuide,
-  buildExhibitorAiConnectPage,
   buildExhibitorAiConnectionMessage,
   wrapAiConnectPageHtml,
 } from './event-ai-edit-guide';
 
-describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
+describe('buildAiConnectionMessage（連携URLの本文＝接続メッセージそのまま）', () => {
   it('実プロジェクトID入りのベースURL・ガイドURL・キーが1つの文に入る', () => {
     const message = buildAiConnectionMessage({
       origin: 'https://example.com/',
@@ -44,9 +42,9 @@ describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
     expect(message).toContain('/api/ai/v1/events/a%2Fb');
   });
 
-  it('ガイドの接続方法は接続メッセージのベースURLを正とし、実在地名を含まない', () => {
+  it('ガイドの接続方法は連携URLページのベースURLを正とし、実在地名を含まない', () => {
     const guide = buildAiEditGuide('https://example.com');
-    expect(guide).toContain('接続メッセージ');
+    expect(guide).toContain('連携URLのページに書かれた API のベースURL');
     expect(guide).toContain('推測・組み立て直さないでください');
     expect(guide).toContain('404');
     expect(guide).not.toContain('管理人に確認してください');
@@ -187,7 +185,7 @@ describe('buildExhibitorAiConnectionMessage', () => {
 
 });
 
-describe('buildAiConnectUrl / buildAiConnectPage（連携URL形式）', () => {
+describe('buildAiConnectUrl / wrapAiConnectPageHtml（連携URL形式）', () => {
   it('連携URLは {origin}/ai-connect/{token} で、トークンはURLエンコードされる', () => {
     expect(buildAiConnectUrl('https://example.com/', 'ai-key-123')).toBe(
       'https://example.com/ai-connect/ai-key-123',
@@ -197,50 +195,30 @@ describe('buildAiConnectUrl / buildAiConnectPage（連携URL形式）', () => {
     );
   });
 
-  it('接続ページ1枚にベースURL・キー・最初の一手・ガイド全文が入る', () => {
-    const page = buildAiConnectPage({
-      origin: 'https://example.com/',
+  it('HTML包みは本文をそのまま <pre> に入れ、余分な見出しを足さない', () => {
+    const message = buildAiConnectionMessage({
+      origin: 'https://example.com',
       eventId: 'proj-1',
       key: 'ai-key-123',
     });
-    expect(page).toContain('- プロジェクトID: proj-1');
-    expect(page).toContain(
-      '- APIのベースURL: https://example.com/api/ai/v1/events/proj-1',
-    );
-    expect(page).toContain('X-AI-Key: ai-key-123');
-    expect(page).toContain('https://example.com/ai-edit-guide');
-    expect(page).toContain(
-      'ベースURLには私のプロジェクトIDが入っています。ガイド中の {eventId} はこのベースURLのプロジェクトID部分です。プロジェクトIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
-    );
-    expect(page).toContain(
-      'GET https://example.com/api/ai/v1/events/proj-1/setup-status',
-    );
-    expect(page).toContain('はじめの進め方（ガイド付きセットアップ）');
-    expect(page).toContain('質問に答えることと画像を渡すことだけ');
-    expect(page).toContain('1度だけ開けるリンクで、もう開けません');
-    // ガイド全文が続く（エンドポイント表・確認ルールまで）
-    expect(page).toContain('できること（エンドポイント）');
-    expect(page).toContain('必ず守る確認ルール');
-    expect(page).not.toContain('飯能');
-  });
-
-  it('参加店・協賛の接続ページに発見入口・キー・ガイドURLが入る', () => {
-    const page = buildExhibitorAiConnectPage({
-      origin: 'https://example.com/',
-      key: 'shop-key-1',
-    });
-    expect(page).toContain('https://example.com/api/ai/v1/me');
-    expect(page).toContain('X-AI-Key: shop-key-1');
-    expect(page).toContain('https://example.com/ai-edit-guide');
-    expect(page).toContain('私のお店・会社の情報の編集だけ');
-    expect(page).toContain('1度だけ開けるリンクで、もう開けません');
-  });
-
-  it('HTML包みは本文をそのまま <pre> に入れ、HTML特殊文字を逃がす', () => {
-    const html = wrapAiConnectPageHtml('# 見出し\n- キー: a<b>&"c"\n');
+    const html = wrapAiConnectPageHtml(message);
     expect(html).toContain('<!doctype html>');
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
-    expect(html).toContain('<pre># 見出し\n- キー: a&lt;b&gt;&amp;"c"\n</pre>');
+    // <pre> の中身は平文の接続メッセージと完全に同じ（見出し・説明なし）
+    const pre = html.match(/<pre>([\s\S]*)<\/pre>/)?.[1] ?? '';
+    expect(
+      pre
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&'),
+    ).toBe(message);
+    expect(html).not.toContain('<title');
     expect(html).not.toContain('<script');
+    expect(html).not.toContain('AI接続ページ');
+  });
+
+  it('HTML特殊文字は逃がす', () => {
+    const html = wrapAiConnectPageHtml('# 見出し\n- キー: a<b>&"c"\n');
+    expect(html).toContain('<pre># 見出し\n- キー: a&lt;b&gt;&amp;"c"\n</pre>');
   });
 });

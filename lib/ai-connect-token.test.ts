@@ -211,6 +211,30 @@ describe('consumeAiConnectToken（1回だけ開ける）', () => {
     const first = await consumeAiConnectToken(db, material.token, NOW);
     expect(first?.kind).toBe('exhibitor');
     expect(first?.key).toBe(KEY);
+    // 参加店ドキュメントが無ければお店用（旧ドキュメントの既定）
+    expect(first?.exhibitorKind).toBe('shop');
     expect(await consumeAiConnectToken(db, material.token, NOW)).toBeNull();
+  });
+
+  it('協賛の消費では exhibitorKind が advertiser になる', async () => {
+    const { db, store } = createFakeDb();
+    const material = createAiConnectToken({
+      kind: 'exhibitor',
+      eventId: 'proj-1',
+      keyId: KEY_ID,
+      key: KEY,
+      now: NOW,
+    });
+    store.set(`events/proj-1/exhibitorAiKeys/${KEY_ID}`, {
+      exhibitorId: 'ad-1',
+      label: '自分のAI',
+      revokedAt: null,
+      ...material.fields,
+    });
+    store.set('events/proj-1/exhibitors/ad-1', { kind: 'advertiser' });
+
+    const first = await consumeAiConnectToken(db, material.token, NOW);
+    expect(first?.exhibitorKind).toBe('advertiser');
+    expect(first?.key).toBe(KEY);
   });
 });

@@ -63,6 +63,14 @@ export interface ConsumedAiConnectToken {
   keyId: string;
   /** 復号したキー平文（この1回の応答でのみ見せる）。 */
   key: string;
+  /**
+   * 参加店・協賛の区別（kind が 'exhibitor' のときだけ）。
+   * 連携URLの本文（接続メッセージ）の文面を参加店用／協賛用に
+   * 出し分けるために、消費と同じトランザクションで参加店ドキュ
+   * メントの kind を読む。読めない場合は 'shop'（旧ドキュメントの
+   * 既定と同じ）。
+   */
+  exhibitorKind?: 'shop' | 'advertiser';
 }
 
 function sha256(value: string): Buffer {
@@ -251,8 +259,30 @@ export async function consumeAiConnectToken(
   return db.runTransaction(async (transaction) => {
     const snap = await transaction.get(ref);
     if (!snap.exists) return null;
-    const key = evaluateAiConnectAccess(snap.data(), parsed.secret, now);
+    const data = snap.data();
+    const key = evaluateAiConnectAccess(data, parsed.secret, now);
     if (!key) return null;
+    // 参加店・協賛は、本文の文面（「私のお店」／「私の広告」）を
+    // 出し分けるため、消費前に参加店ドキュメントの kind も読む
+    // （トランザクション内なので読みは書きより先に行う）。
+    let exhibitorKind: 'shop' | 'advertiser' | undefined;
+    if (parsed.kind === 'exhibitor') {
+      exhibitorKind = 'shop';
+      const exhibitorId =
+        typeof data?.exhibitorId === 'string' ? data.exhibitorId : '';
+      if (exhibitorId) {
+        const exhibitorSnap = await transaction.get(
+          db
+            .collection('events')
+            .doc(parsed.eventId)
+            .collection('exhibitors')
+            .doc(exhibitorId),
+        );
+        if (exhibitorSnap.exists && exhibitorSnap.data()?.kind === 'advertiser') {
+          exhibitorKind = 'advertiser';
+        }
+      }
+    }
     transaction.update(ref, {
       connectConsumedAt: now,
       connectKeyCipher: null,
@@ -262,6 +292,7 @@ export async function consumeAiConnectToken(
       eventId: parsed.eventId,
       keyId: parsed.keyId,
       key,
+      ...(exhibitorKind ? { exhibitorKind } : {}),
     };
   });
 }
