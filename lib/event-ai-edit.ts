@@ -385,9 +385,9 @@ function toIsoString(value: unknown): string | null {
 
 /**
  * AI編集キーを発行する。画面へ出すのは1回限り・24時間期限の
- * 連携URLトークン（connectToken）だけで、キー平文は画面へ出さない
- * （AI が連携URLを開いた1回だけ、復号されて見える。詳細は
- * lib/ai-connect-token.ts）。ドキュメントにはキーのハッシュと、
+ * 連携URLトークン（connectToken）と、接続メッセージ（連携URLを
+ * 開けない AI 向けの予備）へ差し込むキー平文（発行直後の応答でのみ）。
+ * ドキュメントにはキーのハッシュと、
  * トークンのハッシュ・暗号化されたキーだけを保存する。
  */
 export async function issueAiEditKey(

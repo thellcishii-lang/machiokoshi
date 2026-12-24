@@ -23,6 +23,10 @@
 //   提示されたトークンも本文に映さない）。
 // - noindex / nofollow、Cache-Control: no-store、Referrer-Policy:
 //   no-referrer で、検索・キャッシュ・参照元にトークンを残さない。
+// - 成功応答は Accept で出し分ける: text/html を求める取得系
+//   （text/plain を落とす AI のブラウズ機能向け）には同じ本文を
+//   最小 HTML の <pre> で包んで返し、それ以外は text/plain。
+//   404 / 503 は Accept によらず同じ平文（理由を区別しない）。
 // - 開く行為ではレート制限を消費せず、最終利用時刻も更新しない
 //   （説明を読む行為はAPI利用ではない）。
 import { db } from '@/lib/firebase-admin';
@@ -33,6 +37,7 @@ import {
 import {
   buildAiConnectPage,
   buildExhibitorAiConnectPage,
+  wrapAiConnectPageHtml,
 } from '@/lib/event-ai-edit-guide';
 import { resolveAppOrigin } from '@/lib/app-origin';
 
@@ -55,6 +60,30 @@ const NOT_FOUND_BODY = [
 
 function plain(body: string, status: number): Response {
   return new Response(body, { status, headers: HEADERS });
+}
+
+/**
+ * 消費に成功した本文の応答。Accept に text/html が含まれる取得系
+ * （ブラウザや、text/plain を読めない AI のブラウズ機能）には同じ
+ * 本文を HTML で包んで返し、それ以外は text/plain のまま返す。
+ * どちらも消費は本文を返す GET の1回だけ（出し分けで消費は増えない）。
+ */
+function page(request: Request, body: string): Response {
+  const accept = (request.headers.get('accept') ?? '').toLowerCase();
+  if (accept.includes('text/html')) {
+    return new Response(wrapAiConnectPageHtml(body), {
+      status: 200,
+      headers: {
+        ...HEADERS,
+        'Content-Type': 'text/html; charset=utf-8',
+        Vary: 'Accept',
+      },
+    });
+  }
+  return new Response(body, {
+    status: 200,
+    headers: { ...HEADERS, Vary: 'Accept' },
+  });
 }
 
 function readToken(raw: string): string {
@@ -121,18 +150,22 @@ export async function GET(
       return plain(NOT_FOUND_BODY, 404);
     }
     if (consumed.kind === 'organizer') {
-      return plain(
+      return page(
+        request,
         buildAiConnectPage({
           origin,
           eventId: consumed.eventId,
           key: consumed.key,
         }),
-        200,
       );
     }
-    return plain(
-      buildExhibitorAiConnectPage({ origin, key: consumed.key }),
-      200,
+    return page(
+      request,
+      buildExhibitorAiConnectPage({
+        origin,
+        key: consumed.key,
+        eventId: consumed.eventId,
+      }),
     );
   } catch (error) {
     // トークンはログに残さない。詳細も本文に出さない。
