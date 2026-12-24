@@ -2,9 +2,8 @@
 // app/event-admin/[eventId]/settings/AiEditSection.test.tsx
 // 連携URLは発行前には出さず（プレースホルダをコピーさせない）、
 // 「AI連携URLを発行する」の直後に1回限りトークン入りで出ることの確認。
-// 連携URLの下に接続メッセージ（実キー入り）の予備表示も出す
-// （連携URLを開けない AI 向け。2026-12-24 Dola 対策で復活）。
-// どちらもコピーしたらその表示が消える。
+// 画面に出すのは連携URLだけ（2026-12-24 石井さん指定。接続
+// メッセージや実キーは画面に出さない）。コピーしたら表示が消える。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -32,7 +31,7 @@ describe('AiEditSection（AIへの連携URL）', () => {
     });
     const callApi = vi.fn(async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST')
-        return { key: 'issued-key-plaintext', connectToken: 'o.cHJvai0x.aikey_0123456789abcdef01.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' };
+        return { connectToken: 'o.cHJvai0x.aikey_0123456789abcdef01.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' };
       if (path.endsWith('/ai-edit-keys')) return { keys: [] };
       return { logs: [] };
     });
@@ -68,19 +67,14 @@ describe('AiEditSection（AIへの連携URL）', () => {
     expect(container.textContent).toContain(
       '連携するAIにこのURLをコピーして渡して下さい。連携用URLは1度だけ開けるリンクで、発行から24時間で期限切れになります。コピーしたら表示されなくなります。くれぐれも、他の人には渡さないで下さい。',
     );
-    // 接続メッセージの予備表示も出る（実キー・実プロジェクトID入り）。
-    expect(container.textContent).toContain(
-      'URLを開けないAIには、下の接続メッセージをコピーして貼ってください。',
-    );
-    expect(container.textContent).toContain('AIへの接続メッセージ');
-    expect(container.textContent).toContain('- プロジェクトID: proj-1');
-    expect(container.textContent).toContain('X-AI-Key: issued-key-plaintext');
-    expect(container.textContent).toContain('/api/ai/v1/events/proj-1');
-    expect(container.textContent).toContain('/ai-edit-guide');
-    expect(container.textContent).toContain('/setup-status');
+    // 接続メッセージや実キーは画面に出さない（連携URLだけ）
+    expect(container.textContent).not.toContain('AIへの接続メッセージ');
     expect(container.textContent).not.toContain(
-      '＜管理画面で発行したAI編集キー＞',
+      'URLを開けないAIには',
     );
+    expect(container.textContent).not.toContain('X-AI-Key');
+    expect(container.textContent).not.toContain('/ai-edit-guide');
+    expect(container.textContent).not.toContain('/setup-status');
 
     // コピーボタンは連携URLだけをコピーする
     const copyUrlButton = [...container.querySelectorAll('button')].find(
@@ -94,28 +88,10 @@ describe('AiEditSection（AIへの連携URL）', () => {
     expect(writeText.mock.calls[0][0]).toMatch(
       /\/ai-connect\/o\.cHJvai0x\.aikey_0123456789abcdef01\.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$/,
     );
-    // コピーしたら連携URLの表示は消えるが、接続メッセージは残る
+    // コピーしたら連携URLの表示は消える
     expect(container.textContent).not.toContain('/ai-connect/');
     expect(container.textContent).not.toContain('AIへの連携URL');
     expect(container.textContent).toContain('コピーしました');
-    expect(container.textContent).toContain('AIへの接続メッセージ');
-
-    // 接続メッセージをコピーすると実キー入りの全文がコピーされ、表示が消える
-    const copyMessageButton = [...container.querySelectorAll('button')].find(
-      (b) => b.textContent?.includes('接続メッセージをコピー'),
-    );
-    expect(copyMessageButton).toBeTruthy();
-    await act(async () => {
-      copyMessageButton?.click();
-    });
-    expect(writeText).toHaveBeenCalledTimes(2);
-    expect(writeText.mock.calls[1][0]).toContain('- プロジェクトID: proj-1');
-    expect(writeText.mock.calls[1][0]).toContain(
-      'X-AI-Key: issued-key-plaintext',
-    );
-    expect(writeText.mock.calls[1][0]).toContain('/ai-edit-guide');
-    expect(container.textContent).not.toContain('AIへの接続メッセージ');
-    expect(container.textContent).not.toContain('issued-key-plaintext');
   });
 
   it('発行が失敗したらサーバーの理由をそのまま出す', async () => {

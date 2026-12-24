@@ -2,9 +2,9 @@
 // AI編集キーの発行と一覧（管理人）。
 // このキーは、管理人自身の AI が AI側 API（/api/ai/v1/...）を叩くための
 // 認証情報。発行時（POST）のレスポンスで返すのは、1回限り・24時間
-// 期限の連携URLトークンと、接続メッセージ（連携URLを開けない AI 向け
-// の予備。2026-12-24 Dola が開けなかったため復活）へ差し込むための
-// キー平文（この1回だけ。再表示はできない）。GET ではメタ情報
+// 期限の連携URLトークンだけ（2026-12-24 石井さん指定: 画面に出すのは
+// 連携URLだけで、キー平文は連携URLを開いた1回の応答でのみ見える）。
+// GET ではメタ情報
 // （ラベル・発行日時・最終利用・失効状態）だけを返す
 // （平文・ハッシュ・トークンは絶対に返さない）。保存はハッシュのみ
 // （lib/event-ai-edit.ts。SNS 投稿キューキーと同じ方式）。
@@ -57,8 +57,6 @@ export async function POST(
   return NextResponse.json({
     ok: true,
     keyId: material.keyId,
-    // 接続メッセージへ差し込む実キー。発行直後のこの応答でのみ返す。
-    key: material.key,
     connectToken: material.connectToken,
     connectExpiresAt: material.connectExpiresAt,
   });

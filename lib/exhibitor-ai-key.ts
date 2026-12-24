@@ -59,9 +59,9 @@ function toIsoString(value: unknown): string | null {
 
 /**
  * 参加店・協賛の自分専用キーを発行する。画面へ出すのは1回限り・
- * 24時間期限の連携URLトークン（connectToken）と、接続メッセージ
- * （連携URLを開けない AI 向けの予備）へ差し込むキー平文（発行直後の
- * 応答でのみ）。ドキュメントにはキーのハッシュと、
+ * 24時間期限の連携URLトークン（connectToken）だけ（キー平文は
+ * 連携URLを開いた1回の応答でのみ見え、発行APIの応答には含めない）。
+ * ドキュメントにはキーのハッシュと、
  * トークンのハッシュ・暗号化されたキーだけを保存する。
  */
 export async function issueExhibitorAiKey(

@@ -1,9 +1,11 @@
 // app/ai-connect/[key]/route.ts
 // AI連携URL（/ai-connect/{token}）。「AI連携URLを発行する」で画面へ
 // 出る1つのURLで、管理人（参加店・協賛も同じ）はこれをコピーして
-// 自分の AI に渡すだけ。AI が開くと、説明（ガイド全文）・実プロジェ
-// クトID入りのベースURL・キー・最初の一手が入った text/plain の
-// Markdown が返る。
+// 自分の AI に渡すだけ。AI が開くと、2026-12-24 朝に接続メッセージの
+// 貼り付けで実際に接続できた文面（ガイドURL・実プロジェクトID入りの
+// ベースURL・実キー・setup-status の最初の一手・ガイド付きセット
+// アップの指示）そのままだけが text/plain で返る。見出し・説明・
+// ガイド全文は足さない（同日 石井さん: 「そこを直して」）。
 //
 // 仕様（2026-12-24 石井さん指定）:
 // - 連携URLは「1度だけ開けるリンク」で、発行から24時間で期限切れ。
@@ -35,8 +37,8 @@ import {
   parseAiConnectToken,
 } from '@/lib/ai-connect-token';
 import {
-  buildAiConnectPage,
-  buildExhibitorAiConnectPage,
+  buildAiConnectionMessage,
+  buildExhibitorAiConnectionMessage,
   wrapAiConnectPageHtml,
 } from '@/lib/event-ai-edit-guide';
 import { resolveAppOrigin } from '@/lib/app-origin';
@@ -152,7 +154,7 @@ export async function GET(
     if (consumed.kind === 'organizer') {
       return page(
         request,
-        buildAiConnectPage({
+        buildAiConnectionMessage({
           origin,
           eventId: consumed.eventId,
           key: consumed.key,
@@ -161,8 +163,9 @@ export async function GET(
     }
     return page(
       request,
-      buildExhibitorAiConnectPage({
+      buildExhibitorAiConnectionMessage({
         origin,
+        kind: consumed.exhibitorKind ?? 'shop',
         key: consumed.key,
         eventId: consumed.eventId,
       }),
