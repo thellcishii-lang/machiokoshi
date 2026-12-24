@@ -107,6 +107,27 @@ describe('aiConnectInternalPath', () => {
         path: ['profile'],
       }),
     ).toBe('/api/ai/v1/me/profile');
+    expect(
+      aiConnectInternalPath({
+        kind: 'exhibitor',
+        eventId: 'p',
+        path: ['setup-status'],
+      }),
+    ).toBe('/api/ai/v1/me/setup-status');
+    expect(
+      aiConnectInternalPath({
+        kind: 'exhibitor',
+        eventId: 'p',
+        path: ['summary'],
+      }),
+    ).toBe('/api/ai/v1/me/summary');
+    expect(
+      aiConnectInternalPath({
+        kind: 'exhibitor',
+        eventId: 'p',
+        path: ['coupons', 'c1'],
+      }),
+    ).toBe('/api/ai/v1/me/coupons/c1');
   });
 
   it('遡行・空セグメントは弾く', () => {
