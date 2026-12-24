@@ -69,6 +69,28 @@ export function resolvePublicOrigin(request: Request): string {
   return APP_ORIGIN;
 }
 
+/**
+ * サーバー内部で自アプリの API を叩くための origin。
+ * App Hosting では request.url が https://0.0.0.0:8080 のような
+ * 内部ホストになり、そのまま fetch すると平文 HTTP で待ち受けている
+ * 自プロセスへ TLS で接続しようとして失敗する（2026-12-24:
+ * 連携URLの続きパス中継がこれで落ち、本文は読めるのに
+ * /setup-status が叩けなかった）。内部ホストのときは
+ * http://127.0.0.1:{port} へ倒し、公開ホストのときはそのまま使う。
+ */
+export function resolveInternalOrigin(request: Request): string {
+  try {
+    const url = new URL(request.url);
+    if (isPublicHost(url.host)) {
+      return `https://${url.host.toLowerCase()}`;
+    }
+    const port = url.port || process.env.PORT?.trim() || '8080';
+    return `http://127.0.0.1:${port}`;
+  } catch {
+    return resolveAppOrigin();
+  }
+}
+
 /** 来場者ページ（登録・クーポン画面）の URL。主催者向け登録用 QR の飛び先。 */
 export function eventVisitorUrl(eventId: string): string {
   return `${resolveAppOrigin()}/e/${encodeURIComponent(eventId)}`;

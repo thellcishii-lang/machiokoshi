@@ -146,6 +146,20 @@ describe('/ai-connect/[key]/[...path]（中継）', () => {
     );
   });
 
+  it('内部ホストで開かれても中継先は http ループバックになる', async () => {
+    const res = await GET(
+      new Request(
+        `https://0.0.0.0:8080/ai-connect/${organizerToken}/setup-status`,
+      ),
+      paramsFor(['setup-status']),
+    );
+    expect(res.status).toBe(200);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      'http://127.0.0.1:8080/api/ai/v1/events/proj-1/setup-status',
+    );
+  });
+
   it('本文表示猶予を過ぎても中継は使える', async () => {
     mocks.openAiConnectToken.mockResolvedValue(opened(false));
     const res = await GET(
