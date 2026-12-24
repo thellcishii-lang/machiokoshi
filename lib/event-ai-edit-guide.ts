@@ -9,13 +9,15 @@
 // 全て入ってる感じがいいよね。キー発行で、URLがでる。そこに説明やら、
 // キーやら全てはいる。主催者はキー発行して、そのURLコピーして出す
 // だけ」。同日追加: 連携URLは1度だけ開けるリンクで、発行から24時間
-// で期限切れ。画面の接続メッセージ予備表示は廃止）。
+// で期限切れ）。
 // 連携URLを開くと、説明（ガイド全文）・実プロジェクトID入りの
 // APIベースURL・キー・最初の一手（setup-status）が1ページで返る
 // （buildAiConnectPage）。開けるのは1度だけなので、扱いはキーと
 // 同じ（他人に渡さない・失効すれば開けない）。
-// 「接続メッセージ」組み立て関数（buildAiConnectionMessage）は
-// ガイド側テスト用に残すが、画面からは出さない。
+// ただし連携URLを開けない AI がある（2026-12-24、Dola が開けず
+// 接続できなかった）ため、画面には連携URLと並べて「接続メッセージ」
+// （buildAiConnectionMessage、実キー入り）のコピーも予備として出す。
+// 接続メッセージを貼る形は同日朝に Dola で接続確認済みの形。
 // ガイドは公開ページ（/ai-edit-guide）で text/plain の Markdown として
 // 配る。キー自体は載せない（キーは連携URLを開いた1回だけ見える）。
 // AI取説（機種別マニュアル）と同じ渡し方。
@@ -228,7 +230,8 @@ export function buildAiConnectionMessage(input: {
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
-  const base = aiEditEndpoints(root, input.eventId).summary;
+  const ep = aiEditEndpoints(root, input.eventId);
+  const base = ep.summary;
   const keyPart = input.key;
   return [
     '私のプロジェクト（Push-taro 町おこし）の特設サイトづくりと編集をお願いします。',
@@ -237,11 +240,12 @@ export function buildAiConnectionMessage(input: {
     guideUrl,
     '',
     '接続に使う情報は次のとおりです。',
+    `- プロジェクトID: ${input.eventId}`,
     `- APIのベースURL: ${base}`,
     `- AI編集キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
     '',
     'ベースURLには私のプロジェクトIDが入っています。ガイド中の {eventId} はこのベースURLのプロジェクトID部分です。プロジェクトIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
-    'ガイドを読んだら、まずセットアップ状況（ベースURLの /setup-status への GET）を取得して、どこまで出来ていて何が残っているかを把握してください。',
+    `ガイドを読んだら、まずセットアップ状況（GET ${ep.setupStatus}、ヘッダ「X-AI-Key」付き）を取得して、どこまで出来ていて何が残っているかを把握してください。`,
     'そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、私に1つずつ質問して進めてください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
     '進め方や内容でわからないことがあれば、私に聞いてください。',
   ].join('\n');
@@ -282,6 +286,7 @@ export function buildAiConnectPage(input: {
     '',
     '## 接続情報',
     '',
+    `- プロジェクトID: ${input.eventId}`,
     `- APIのベースURL: ${ep.summary}`,
     `- AI編集キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${input.key}」を付けてください）`,
     `- 接続ガイドURL: ${root}/ai-edit-guide （ガイド全文はこのページの下にも載せています）`,
@@ -313,6 +318,7 @@ export function buildAiConnectPage(input: {
 export function buildExhibitorAiConnectPage(input: {
   origin: string;
   key: string;
+  eventId?: string;
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   return [
@@ -323,6 +329,7 @@ export function buildExhibitorAiConnectPage(input: {
     '',
     '## 接続情報',
     '',
+    ...(input.eventId ? [`- プロジェクトID: ${input.eventId}`] : []),
     `- 最初のアクセス先: ${root}/api/ai/v1/me`,
     `- 自分専用キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${input.key}」を付けてください）`,
     `- 接続ガイドURL: ${root}/ai-edit-guide （ガイドの後半に「参加店・協賛の自分専用キーで接続した AI へ」という章があります。その章の接続方法とルールを把握してください）`,
@@ -349,6 +356,7 @@ export function buildExhibitorAiConnectionMessage(input: {
   origin: string;
   kind: 'shop' | 'advertiser';
   key: string;
+  eventId?: string;
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
@@ -362,10 +370,38 @@ export function buildExhibitorAiConnectionMessage(input: {
     guideUrl,
     '',
     '接続に使う情報は次のとおりです。',
+    ...(input.eventId ? [`- プロジェクトID: ${input.eventId}`] : []),
     `- 最初のアクセス先: ${meUrl}`,
     `- 自分専用キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
     '',
     'ガイドを読んだら、まず最初のアクセス先（GET）で私のお店・会社の情報を確認してください。',
     'このキーでできるのは、私のお店・会社の情報の編集だけです。進め方や内容でわからないことがあれば、私に聞いてください。',
+  ].join('\n');
+}
+
+/**
+ * 連携URLページ本文（Markdown）を、HTML しか読めない取得系
+ * （text/plain を落とす AI のブラウズ機能など）向けに最小の HTML で
+ * 包む（純粋関数）。本文は <pre> にそのまま入れるだけなので、
+ * 接続情報の文面は平文版と完全に同じ。スクリプト・外部参照は無い。
+ */
+export function wrapAiConnectPageHtml(pageText: string): string {
+  const escaped = pageText
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return [
+    '<!doctype html>',
+    '<html lang="ja">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="robots" content="noindex, nofollow">',
+    '<title>Push-taro 町おこし AI接続ページ</title>',
+    '</head>',
+    '<body>',
+    `<pre>${escaped}</pre>`,
+    '</body>',
+    '</html>',
+    '',
   ].join('\n');
 }

@@ -68,6 +68,7 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(body).toContain('- プロジェクトID: proj-1');
     expect(body).toContain(
       '- APIのベースURL: https://example.com/api/ai/v1/events/proj-1',
     );
@@ -97,6 +98,43 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     // 管理人用ベースURL（プロジェクトID入り）は出さない
     expect(body).not.toContain('/api/ai/v1/events/proj-1');
     expect(body).not.toContain(exhibitorToken);
+  });
+
+  it('Accept: text/html では同じ本文がHTMLで返る（消費は1回だけ）', async () => {
+    mocks.consumeAiConnectToken.mockResolvedValue({
+      kind: 'organizer',
+      eventId: 'proj-1',
+      keyId: 'aikey_0123456789abcdef01',
+      key: 'organizer-key-plaintext',
+    });
+    const res = await GET(
+      requestFor(organizerToken, {
+        headers: { accept: 'text/html,application/xhtml+xml' },
+      }),
+      paramsFor(organizerToken),
+    );
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(body).toContain('<pre>');
+    expect(body).toContain('- プロジェクトID: proj-1');
+    expect(body).toContain('X-AI-Key: organizer-key-plaintext');
+    expect(body).not.toContain(organizerToken);
+    expect(mocks.consumeAiConnectToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('Accept: text/html でも404は同じ平文で、理由を区別しない', async () => {
+    const res = await GET(
+      requestFor(organizerToken, { headers: { accept: 'text/html' } }),
+      paramsFor(organizerToken),
+    );
+    const body = await res.text();
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('text/plain');
+    expect(body).toContain('この連携URLは使えません');
+    expect(body).not.toContain(organizerToken);
   });
 
   it('消費済み・期限切れ・失効済みは同じ404で、情報を漏らさない', async () => {

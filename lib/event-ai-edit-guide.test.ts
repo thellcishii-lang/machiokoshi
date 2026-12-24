@@ -9,6 +9,7 @@ import {
   buildAiEditGuide,
   buildExhibitorAiConnectPage,
   buildExhibitorAiConnectionMessage,
+  wrapAiConnectPageHtml,
 } from './event-ai-edit-guide';
 
 describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
@@ -23,8 +24,12 @@ describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
     expect(message).toContain(
       '- APIのベースURL: https://example.com/api/ai/v1/events/proj-1',
     );
+    expect(message).toContain('- プロジェクトID: proj-1');
     expect(message).toContain('X-AI-Key: ai-key-123');
-    expect(message).toContain('/setup-status');
+    expect(message).toContain(
+      'GET https://example.com/api/ai/v1/events/proj-1/setup-status',
+    );
+    expect(message).toContain('ガイド付きセットアップ');
     expect(message).toContain('推測したり組み立て直したりせず');
     expect(message).not.toContain('{eventId} は、管理人に確認');
   });
@@ -170,6 +175,16 @@ describe('buildExhibitorAiConnectionMessage', () => {
     expect(message).toContain('X-AI-Key: test-key');
   });
 
+  it('プロジェクトIDを渡すと明示行が入る', () => {
+    const message = buildExhibitorAiConnectionMessage({
+      origin: 'https://example.com',
+      kind: 'advertiser',
+      key: 'test-key',
+      eventId: 'proj-9',
+    });
+    expect(message).toContain('- プロジェクトID: proj-9');
+  });
+
 });
 
 describe('buildAiConnectUrl / buildAiConnectPage（連携URL形式）', () => {
@@ -188,6 +203,7 @@ describe('buildAiConnectUrl / buildAiConnectPage（連携URL形式）', () => {
       eventId: 'proj-1',
       key: 'ai-key-123',
     });
+    expect(page).toContain('- プロジェクトID: proj-1');
     expect(page).toContain(
       '- APIのベースURL: https://example.com/api/ai/v1/events/proj-1',
     );
@@ -218,5 +234,13 @@ describe('buildAiConnectUrl / buildAiConnectPage（連携URL形式）', () => {
     expect(page).toContain('https://example.com/ai-edit-guide');
     expect(page).toContain('私のお店・会社の情報の編集だけ');
     expect(page).toContain('1度だけ開けるリンクで、もう開けません');
+  });
+
+  it('HTML包みは本文をそのまま <pre> に入れ、HTML特殊文字を逃がす', () => {
+    const html = wrapAiConnectPageHtml('# 見出し\n- キー: a<b>&"c"\n');
+    expect(html).toContain('<!doctype html>');
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(html).toContain('<pre># 見出し\n- キー: a&lt;b&gt;&amp;"c"\n</pre>');
+    expect(html).not.toContain('<script');
   });
 });
