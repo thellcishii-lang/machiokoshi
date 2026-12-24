@@ -183,6 +183,28 @@ describe('event-ai-edit-guide', () => {
   });
 });
 
+describe('buildAiEditGuide（参加店・協賛の自分専用キー章）', () => {
+  it('本文が指す自分専用キー章があり、実装と合う入口が書かれている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain(
+      '# 参加店・協賛の自分専用キーで接続した AI へ',
+    );
+    expect(guide).toContain('GET https://example.com/api/ai/v1/me/setup-status');
+    expect(guide).toContain('GET https://example.com/api/ai/v1/me/summary');
+    expect(guide).toContain('GET / PATCH https://example.com/api/ai/v1/me/profile');
+    expect(guide).toContain('POST https://example.com/api/ai/v1/me/images');
+    expect(guide).toContain('PUT https://example.com/api/ai/v1/me/ad');
+    expect(guide).toContain('GET / POST https://example.com/api/ai/v1/me/coupons');
+    // クーポンに画像は無いこと、確認カードの規則
+    expect(guide).toContain('町おこしのクーポンに画像はありません');
+    expect(guide).toContain('confirmed: true');
+    // LP風は必須スロットがそろった後でだけ
+    expect(guide).toContain('LP風は必須スロットがそろった後でだけ設定できます');
+    // ガイド付きセットアップ（本人の仕事は答えることと画像だけ）
+    expect(guide).toContain('本人の仕事は「AIの質問に答えること」と「画像を渡すこと」だけ');
+  });
+});
+
 describe('buildExhibitorAiConnectionMessage', () => {
   it('参加店向けに発見入口・ガイドURL・キーを含む', () => {
     const message = buildExhibitorAiConnectionMessage({

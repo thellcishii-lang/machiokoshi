@@ -87,24 +87,36 @@ async function fetchCurrentState(input: {
   origin: string;
   eventId: string;
   key: string;
+  kind: 'organizer' | 'exhibitor';
+  exhibitorKind?: 'shop' | 'advertiser';
 }): Promise<string[]> {
   try {
-    const res = await fetch(
-      `${input.origin.replace(/\/+$/, '')}/api/ai/v1/events/${encodeURIComponent(input.eventId)}/setup-status`,
-      {
-        headers: { 'x-ai-key': input.key, accept: 'application/json' },
-        signal: AbortSignal.timeout(5000),
-      },
-    );
+    const path =
+      input.kind === 'organizer'
+        ? `/api/ai/v1/events/${encodeURIComponent(input.eventId)}/setup-status`
+        : '/api/ai/v1/me/setup-status';
+    const res = await fetch(`${input.origin.replace(/\/+$/, '')}${path}`, {
+      headers: { 'x-ai-key': input.key, accept: 'application/json' },
+      signal: AbortSignal.timeout(5000),
+    });
     if (!res.ok) return [];
     const data = (await res.json()) as {
       event?: { name?: unknown; status?: unknown };
+      exhibitor?: { name?: unknown; kind?: unknown };
       summary?: unknown;
       next?: { label?: unknown } | null;
     };
     const lines: string[] = [];
     if (typeof data.event?.name === 'string' && data.event.name) {
       lines.push(`プロジェクト「${data.event.name}」`);
+    }
+    if (typeof data.exhibitor?.name === 'string' && data.exhibitor.name) {
+      const role =
+        data.exhibitor.kind === 'advertiser' ||
+        input.exhibitorKind === 'advertiser'
+          ? '協賛'
+          : '参加店';
+      lines.push(`${role}「${data.exhibitor.name}」として接続しています`);
     }
     if (typeof data.summary === 'string' && data.summary) {
       lines.push(data.summary);
@@ -168,22 +180,26 @@ export async function GET(
     if (!opened) {
       return plain(NOT_FOUND_BODY, 404);
     }
+    const fetchedState = await fetchCurrentState({
+      origin: internalOrigin,
+      eventId: opened.eventId,
+      key: opened.key,
+      kind: opened.kind,
+      exhibitorKind: opened.exhibitorKind,
+    });
     const currentState =
-      opened.kind === 'organizer'
-        ? await fetchCurrentState({
-            origin: internalOrigin,
-            eventId: opened.eventId,
-            key: opened.key,
-          })
-        : [
-            `${opened.exhibitorKind === 'advertiser' ? '協賛' : '参加店'}として接続しています（プロジェクトID: ${opened.eventId}）`,
-          ];
+      fetchedState.length > 0
+        ? fetchedState
+        : opened.kind === 'exhibitor'
+          ? [
+              `${opened.exhibitorKind === 'advertiser' ? '協賛' : '参加店'}として接続しています（プロジェクトID: ${opened.eventId}）`,
+            ]
+          : fetchedState;
     if (!opened.bodyVisible) {
       // 本文表示猶予（最初に開いてから30分）を過ぎた後は、キー入りの
       // 本文は出さない。ベースURLでの接続は失効まで使えることと、
       // 最初の一手・ガイドURLだけを伝える。
-      const firstPath =
-        opened.kind === 'organizer' ? '/setup-status' : '/me';
+      const firstPath = '/setup-status';
       return page(
         request,
         [

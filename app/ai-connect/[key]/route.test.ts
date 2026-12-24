@@ -61,17 +61,28 @@ const STATE_LINES = [
 beforeEach(() => {
   mocks.openAiConnectToken.mockReset();
   mocks.openAiConnectToken.mockResolvedValue(null);
-  // 現在の状態（setup-status）の内部取得
+  // 現在の状態（setup-status）の内部取得。管理人と参加店・協賛で
+  // 取得先が違う（/api/ai/v1/me/setup-status）。
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
+    vi.fn(async (url: string) =>
       new Response(
-        JSON.stringify({
-          event: { id: 'proj-1', name: '森里村カレー', status: 'active' },
-          summary:
-            'セットアップは 2/7 項目（必須）まで進んでいます。次は「トップ画像」です。',
-          next: { label: 'トップ画像' },
-        }),
+        JSON.stringify(
+          String(url).includes('/api/ai/v1/me/setup-status')
+            ? {
+                event: { id: 'proj-1', name: '森里村カレー' },
+                exhibitor: { id: 'shop-1', kind: 'shop', name: 'たこ焼き八福' },
+                summary:
+                  'セットアップは必須5項目中2項目まで進んでいます。次は「お店の写真」です。',
+                next: { label: 'お店の写真' },
+              }
+            : {
+                event: { id: 'proj-1', name: '森里村カレー', status: 'active' },
+                summary:
+                  'セットアップは 2/7 項目（必須）まで進んでいます。次は「トップ画像」です。',
+                next: { label: 'トップ画像' },
+              },
+        ),
         { status: 200, headers: { 'content-type': 'application/json' } },
       ),
     ),
@@ -167,11 +178,18 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
         key: 'shop-key-plaintext',
         eventId: 'proj-1',
         connectUrl: `https://example.com/ai-connect/${exhibitorToken}`,
-        currentState: ['参加店として接続しています（プロジェクトID: proj-1）'],
+        currentState: [
+          'プロジェクト「森里村カレー」',
+          '参加店「たこ焼き八福」として接続しています',
+          'セットアップは必須5項目中2項目まで進んでいます。次は「お店の写真」です。',
+          '次に進める項目: お店の写真',
+        ],
       }),
     );
     expect(body).not.toContain('# Push-taro');
+    expect(body).toContain(`/ai-connect/${exhibitorToken}/setup-status`);
     expect(body).toContain(`/ai-connect/${exhibitorToken}/me`);
+    expect(body).toContain('参加店「たこ焼き八福」として接続しています');
   });
 
   it('本文表示猶予内の協賛では広告用の本文が返る', async () => {
@@ -196,7 +214,12 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
         key: 'ad-key-plaintext',
         eventId: 'proj-1',
         connectUrl: `https://example.com/ai-connect/${exhibitorToken}`,
-        currentState: ['協賛として接続しています（プロジェクトID: proj-1）'],
+        currentState: [
+          'プロジェクト「森里村カレー」',
+          '協賛「たこ焼き八福」として接続しています',
+          'セットアップは必須5項目中2項目まで進んでいます。次は「お店の写真」です。',
+          '次に進める項目: お店の写真',
+        ],
       }),
     );
     expect(body).toContain('私の広告（Push-taro 町おこし）');
