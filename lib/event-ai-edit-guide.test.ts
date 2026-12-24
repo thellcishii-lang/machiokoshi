@@ -26,17 +26,6 @@ describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
     expect(message).not.toContain('{eventId} は、管理人に確認');
   });
 
-  it('キーが無い場合はプレースホルダになり、平文は入らない', () => {
-    const message = buildAiConnectionMessage({
-      origin: 'https://example.com',
-      eventId: 'proj-1',
-      key: null,
-    });
-    expect(message).toContain('＜管理画面で発行したAI編集キー＞');
-    expect(message).toContain(
-      'https://example.com/api/ai/v1/events/proj-1',
-    );
-  });
 
   it('プロジェクトIDはURLエンコードされる', () => {
     const message = buildAiConnectionMessage({
@@ -167,13 +156,4 @@ describe('buildExhibitorAiConnectionMessage', () => {
     expect(message).toContain('X-AI-Key: test-key');
   });
 
-  it('キーが無ければプレースホルダになる', () => {
-    const message = buildExhibitorAiConnectionMessage({
-      origin: 'https://example.com',
-      kind: 'advertiser',
-      key: null,
-    });
-    expect(message).toContain('私の広告');
-    expect(message).toContain('＜自分の画面で発行したキー＞');
-  });
 });

@@ -205,18 +205,18 @@ LPスロットのルール:
  * 1つの文にまとめ、管理人はこれをそのまま AI に貼るだけでよい（別途
  * プロンプトを書いたり、ガイドやプロジェクトIDを別に渡したりする必要はない）。
  * AI はガイドを自分で読みに行く。
- * キー（平文）は発行直後だけ差し込める。key が null の場合は
- * プレースホルダで示す（キーの平文は画面に恒常表示しない。初詣と同じ作法）。
+ * キー（平文）は発行直後だけ差し込めるため、key は必須。発行前に
+ * プレースホルダ入りの文をコピーさせない（キーの平文は画面に恒常表示しない）。
  */
 export function buildAiConnectionMessage(input: {
   origin: string;
   eventId: string;
-  key: string | null;
+  key: string;
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
   const base = aiEditEndpoints(root, input.eventId).summary;
-  const keyPart = input.key ?? '＜管理画面で発行したAI編集キー＞';
+  const keyPart = input.key;
   return [
     '私のプロジェクト（Push-taro 町おこし）の特設サイトづくりと編集をお願いします。',
     '',
@@ -245,12 +245,12 @@ export function buildAiConnectionMessage(input: {
 export function buildExhibitorAiConnectionMessage(input: {
   origin: string;
   kind: 'shop' | 'advertiser';
-  key: string | null;
+  key: string;
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
   const meUrl = `${root}/api/ai/v1/me`;
-  const keyPart = input.key ?? '＜自分の画面で発行したキー＞';
+  const keyPart = input.key;
   const role = input.kind === 'advertiser' ? '広告' : 'お店';
   return [
     `私の${role}（Push-taro 町おこし）のページ編集をお願いします。`,

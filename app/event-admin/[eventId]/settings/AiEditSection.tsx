@@ -122,7 +122,6 @@ export function AiEditSection({
   const [logs, setLogs] = useState<AiEditLogItem[]>([]);
   const [label, setLabel] = useState('');
   const [issuedKey, setIssuedKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [messageCopied, setMessageCopied] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -184,22 +183,12 @@ export function AiEditSection({
     }
   };
 
-  const handleCopyKey = async () => {
-    if (!issuedKey) return;
-    try {
-      await navigator.clipboard.writeText(issuedKey);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // コピーできない環境では表示から手動でコピーしてもらう
-    }
-  };
-
   // 管理人がそのまま自分の AI に貼る「接続メッセージ」1ブロック。
-  // 実プロジェクトID入りのベースURLとガイドURLを含み、キーの平文は
-  // 発行直後だけ差し込む（それ以外はプレースホルダ表示）。
+  // 実プロジェクトID入りのベースURL・ガイドURL・発行直後のキーが
+  // 1つにまとまっている。キーの平文がある発行直後だけ組み立てて
+  // 表示する（発行前にプレースホルダ入りの文をコピーさせない）。
   const connectionMessage =
-    typeof window !== 'undefined'
+    issuedKey && typeof window !== 'undefined'
       ? buildAiConnectionMessage({
           origin: window.location.origin,
           eventId,
@@ -220,38 +209,6 @@ export function AiEditSection({
 
   return (
     <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
-      {connectionMessage && (
-        <div style={{ marginBottom: 16 }}>
-          <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-            {adminText(locale, 'aiEditConnectMessageLabel')}
-          </span>
-          <pre
-            style={{
-              fontSize: 12.5,
-              lineHeight: 1.7,
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              backgroundColor: '#ffffff',
-              border: `1px solid ${ADMIN_CARD_BORDER}`,
-              borderRadius: 8,
-              padding: '10px 12px',
-              marginTop: 6,
-              fontFamily: 'inherit',
-            }}
-          >
-            {connectionMessage}
-          </pre>
-          <button
-            onClick={() => void handleCopyMessage()}
-            style={{ ...smallButtonStyle, marginTop: 10 }}
-          >
-            {messageCopied
-              ? adminText(locale, 'aiEditCopied')
-              : adminText(locale, 'aiEditCopyMessageButton')}
-          </button>
-        </div>
-      )}
-
       <label style={labelStyle}>
         {adminText(locale, 'aiEditLabelLabel')}
         <input
@@ -273,7 +230,7 @@ export function AiEditSection({
         <p style={{ ...adminFeedbackStyle, color: '#b91c1c' }}>{error}</p>
       )}
 
-      {issuedKey && (
+      {issuedKey && connectionMessage && (
         <div
           style={{
             marginTop: 16,
@@ -286,26 +243,32 @@ export function AiEditSection({
           <p style={{ fontSize: 12.5, color: '#92400e', marginTop: 0 }}>
             {adminText(locale, 'aiEditIssuedNote')}
           </p>
-          <code
+          <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+            {adminText(locale, 'aiEditConnectMessageLabel')}
+          </span>
+          <pre
             style={{
-              display: 'block',
-              fontSize: 13,
-              wordBreak: 'break-all',
+              fontSize: 12.5,
+              lineHeight: 1.7,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
               backgroundColor: '#ffffff',
-              border: '1px solid #e2e8f0',
+              border: `1px solid ${ADMIN_CARD_BORDER}`,
               borderRadius: 8,
               padding: '10px 12px',
+              marginTop: 6,
+              fontFamily: 'inherit',
             }}
           >
-            {issuedKey}
-          </code>
+            {connectionMessage}
+          </pre>
           <button
-            onClick={() => void handleCopyKey()}
-            style={{ ...smallButtonStyle, marginTop: 10 }}
+            onClick={() => void handleCopyMessage()}
+            style={{ ...primaryButtonStyle, marginTop: 10 }}
           >
-            {copied
+            {messageCopied
               ? adminText(locale, 'aiEditCopied')
-              : adminText(locale, 'aiEditCopyKeyButton')}
+              : adminText(locale, 'aiEditCopyMessageButton')}
           </button>
         </div>
       )}
