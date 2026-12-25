@@ -30,6 +30,10 @@ import {
   wrapAiConnectPageHtml,
 } from '@/lib/event-ai-edit-guide';
 import { resolveInternalOrigin, resolvePublicOrigin } from '@/lib/app-origin';
+import {
+  buildSocialQueueInstructions,
+  socialQueueEndpoints,
+} from '@/lib/event-social-instructions';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,10 +91,23 @@ async function fetchCurrentState(input: {
   origin: string;
   eventId: string;
   key: string;
-  kind: 'organizer' | 'exhibitor';
+  kind: 'organizer' | 'exhibitor' | 'social';
   exhibitorKind?: 'shop' | 'advertiser';
 }): Promise<string[]> {
   try {
+    if (input.kind === 'social') {
+      const res = await fetch(
+        `${input.origin.replace(/\/+$/, '')}/api/events/${encodeURIComponent(input.eventId)}/social-queue`,
+        {
+          headers: { 'x-queue-key': input.key, accept: 'application/json' },
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as { posts?: unknown[] };
+      const count = Array.isArray(data.posts) ? data.posts.length : 0;
+      return [`Instagram投稿待ち: ${count}件`];
+    }
     const path =
       input.kind === 'organizer'
         ? `/api/ai/v1/events/${encodeURIComponent(input.eventId)}/setup-status`
@@ -199,7 +216,7 @@ export async function GET(
       // 本文表示猶予（最初に開いてから30分）を過ぎた後は、キー入りの
       // 本文は出さない。ベースURLでの接続は失効まで使えることと、
       // 最初の一手・ガイドURLだけを伝える。
-      const firstPath = '/setup-status';
+      const firstPath = opened.kind === 'social' ? '/queue' : '/setup-status';
       return page(
         request,
         [
@@ -212,7 +229,9 @@ export async function GET(
           `APIベースURLはこのURLそのものです: ${connectUrl}`,
           'このベースURLの続きにパスを付けて叩いてください。認証ヘッダーは不要です（URL自体が鍵です）。',
           `まず GET ${connectUrl}${firstPath} を叩いて接続を確認してください。`,
-          `接続ガイド: ${origin.replace(/\/+$/, '')}/ai-edit-guide`,
+          opened.kind === 'social'
+            ? 'Instagramへの実際の投稿ができるのは Muse だけです。この連携は Muse で行ってください。'
+            : `接続ガイド: ${origin.replace(/\/+$/, '')}/ai-edit-guide`,
           '',
         ].join('\n'),
       );
@@ -225,6 +244,17 @@ export async function GET(
           eventId: opened.eventId,
           key: opened.key,
           connectUrl,
+          currentState,
+        }),
+      );
+    }
+    if (opened.kind === 'social') {
+      return page(
+        request,
+        buildSocialQueueInstructions({
+          endpoints: socialQueueEndpoints(origin, opened.eventId),
+          connectUrl,
+          key: opened.key,
           currentState,
         }),
       );

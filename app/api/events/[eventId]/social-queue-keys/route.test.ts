@@ -1,6 +1,7 @@
 // app/api/events/[eventId]/social-queue-keys/route.test.ts
-// 連携キーの発行／一覧 API: 発行時のみ平文キーを返し、一覧では
-// メタ情報だけを返すこと、所有者ガードが効くことを検証する。
+// 連携URLの発行／一覧 API: 発行時は連携URLトークンだけを返し
+// （キー平文は返さない）、一覧ではメタ情報だけを返すこと、
+// 所有者ガードが効くことを検証する。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextResponse } from 'next/server';
 
@@ -41,10 +42,12 @@ beforeEach(() => {
 });
 
 describe('POST /api/events/[eventId]/social-queue-keys', () => {
-  it('発行すると keyId と平文キーを一度だけ返す', async () => {
+  it('発行すると keyId と連携URLトークンだけを返す（キー平文は返さない）', async () => {
     mocks.issueQueueKey.mockResolvedValue({
       keyId: 'qkey_abc',
       key: 'plain-secret-key',
+      connectToken: 'connect-token',
+      connectExpiresAt: '2026-12-26T00:00:00.000Z',
     });
     const response = await POST(request('POST'), {
       params: Promise.resolve({ eventId: EVENT_ID }),
@@ -54,8 +57,9 @@ describe('POST /api/events/[eventId]/social-queue-keys', () => {
     expect(body).toMatchObject({
       ok: true,
       keyId: 'qkey_abc',
-      key: 'plain-secret-key',
+      connectToken: 'connect-token',
     });
+    expect(body.key).toBeUndefined();
   });
 
   it('所有者でなければ 403 で、発行しない', async () => {

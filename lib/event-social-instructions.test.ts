@@ -1,7 +1,7 @@
 // lib/event-social-instructions.test.ts
-// Muse 向けセットアップ案内文の組み立てを検証する。
-// 案内文は管理人が自分の Muse にそのまま渡すものなので、
-// キュー確認 URL・連携キーの渡し方・朝昼夜の定期確認・完了 API が
+// 連携URL本文（案内）の組み立てを検証する。案内は管理画面ではなく
+// 連携URL本文へ移した（2026-12-25）。連携URL＝APIベースURL、
+// MuseだけがInstagram投稿できること、朝昼夜の定期確認、完了報告が
 // 欠けていないことを担保する。
 import { describe, expect, it } from 'vitest';
 import {
@@ -23,26 +23,41 @@ describe('socialQueueEndpoints', () => {
 
 describe('buildSocialQueueInstructions', () => {
   const endpoints = socialQueueEndpoints('https://example.com', 'event-1');
+  const connectUrl = 'https://example.com/ai-connect/TOKEN';
 
-  it('キーがある場合は案内文にキーが入る', () => {
-    const text = buildSocialQueueInstructions({ endpoints, key: 'SECRET_KEY' });
-    expect(text).toContain('X-Queue-Key: SECRET_KEY');
+  it('接続確認と現在の状態が冒頭に入る', () => {
+    const text = buildSocialQueueInstructions({
+      endpoints,
+      connectUrl,
+      currentState: ['Instagram投稿待ち: 2件'],
+    });
+    expect(text.startsWith('接続できています。')).toBe(true);
+    expect(text).toContain('Instagram投稿待ち: 2件');
   });
 
-  it('確認 URL・完了 URL・朝昼夜の定期確認・完了報告の指示を含む', () => {
-    const text = buildSocialQueueInstructions({ endpoints, key: 'K' });
-    expect(text).toContain('https://example.com/api/events/event-1/social-queue');
-    expect(text).toContain(
-      'https://example.com/api/events/event-1/social-queue/{postId}/posted',
-    );
+  it('連携URL自体がAPIベースで、続きパスとClaudeだけの明記を含む', () => {
+    const text = buildSocialQueueInstructions({ endpoints, connectUrl });
+    expect(text).toContain(`APIベースURL: ${connectUrl}`);
+    expect(text).toContain(`GET ${connectUrl}/queue`);
+    expect(text).toContain(`POST ${connectUrl}/queue/{postId}/posted`);
+    expect(text).toContain('Instagramへの実際の投稿ができるのは Muse だけです');
     expect(text).toContain('朝・昼・夜');
-    expect(text).toContain('Instagram');
     expect(text).toContain('postedUrl');
+    expect(text).toContain('30分');
   });
 
-  it('キーが無い場合はプレースホルダで示す', () => {
-    const text = buildSocialQueueInstructions({ endpoints, key: null });
-    expect(text).toContain('＜管理画面で発行した連携キー＞');
-    expect(text).not.toContain('X-Queue-Key: SECRET');
+  it('キーがある場合は代替（ヘッダー形式）として入る', () => {
+    const text = buildSocialQueueInstructions({
+      endpoints,
+      connectUrl,
+      key: 'SECRET_KEY',
+    });
+    expect(text).toContain('X-Queue-Key: SECRET_KEY');
+    expect(text).toContain('https://example.com/api/events/event-1/social-queue');
+  });
+
+  it('キーが無い場合はヘッダー形式を出さない', () => {
+    const text = buildSocialQueueInstructions({ endpoints, connectUrl, key: null });
+    expect(text).not.toContain('X-Queue-Key');
   });
 });

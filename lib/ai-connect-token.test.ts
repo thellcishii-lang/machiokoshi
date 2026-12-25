@@ -116,6 +116,28 @@ describe('createAiConnectToken / parseAiConnectToken', () => {
     expect(parsed?.keyId).toBe(KEY_ID);
   });
 
+  it('投稿キュー（social・qkey_）でも発行・読み取りできる', () => {
+    const material = createAiConnectToken({
+      kind: 'social',
+      eventId: 'proj-1',
+      keyId: 'qkey_0123456789abcdef01',
+      key: KEY,
+      now: NOW,
+    });
+    const parsed = parseAiConnectToken(material.token);
+    expect(parsed?.kind).toBe('social');
+    expect(parsed?.keyId).toBe('qkey_0123456789abcdef01');
+    // 種別とキーIDの組み合わせが違うトークンは弾く
+    const mismatched = createAiConnectToken({
+      kind: 'organizer',
+      eventId: 'proj-1',
+      keyId: 'qkey_0123456789abcdef01',
+      key: KEY,
+      now: NOW,
+    });
+    expect(parseAiConnectToken(mismatched.token)).toBeNull();
+  });
+
   it('形から外れるトークン（旧形式の生キー含む）は弾く', () => {
     expect(parseAiConnectToken(KEY)).toBeNull();
     expect(parseAiConnectToken('')).toBeNull();
