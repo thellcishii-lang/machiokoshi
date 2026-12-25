@@ -9,8 +9,9 @@
 // プロジェクトの中の操作（プッシュ・クーポン追加購入・特設サイト等）は
 // ダッシュボードと左サイドバーのプロジェクトメニューから入る。
 // 編集はカードの「プロジェクト編集」ボタンで選択してフォームへスクロール。
-// 公開（開催中にする）は編集フォームの状態変更から、削除は編集フォームから
-// できる（下書き・終了のみ。削除は DELETE /api/events/[eventId]）。
+// 公開（開催中にする）は編集フォームの状態変更から、プロジェクトの終了と
+// 削除は編集フォームからできる（削除は下書き・終了のみ。
+// 終了は POST /api/events/[eventId]/end、削除は DELETE /api/events/[eventId]）。
 // 契約まわりの導線として、一覧の上にプラン変更を置く
 // （本家の町おこし専用契約ページへのリンク）。
 // 将来の管理画面3分割（プッシュ＋消込／予約／クーポン管理）の土台として、
@@ -210,6 +211,17 @@ const secondaryButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+const dangerButtonStyle: React.CSSProperties = {
+  padding: '7px 16px',
+  fontSize: 13,
+  fontWeight: 600,
+  borderRadius: 12,
+  border: '1px solid #fca5a5',
+  backgroundColor: '#ffffff',
+  color: '#b91c1c',
+  cursor: 'pointer',
+};
+
 const qrButtonStyle: React.CSSProperties = {
   ...cardActionOutlineStyle,
   cursor: 'pointer',
@@ -251,6 +263,8 @@ export default function EventAdminPage() {
   const [formBusy, setFormBusy] = useState<null | 'save' | 'draft' | 'live'>(null);
   // 編集フォームの削除ボタンの処理中状態。
   const [cardBusy, setCardBusy] = useState<{ id: string; action: 'delete' } | null>(null);
+  // 編集フォームのプロジェクト終了ボタンの処理中状態。
+  const [ending, setEnding] = useState(false);
   // 初回パスワード変更ゲートの状態（unknown の間は管理画面を出さない）。
   const [passwordGate, setPasswordGate] = useState<'unknown' | 'required' | 'clear'>('unknown');
   // 世界観の名前（申込時の希望名）。新規作成フォームのプロジェクト名の初期値に使う。
@@ -456,6 +470,29 @@ export default function EventAdminPage() {
       setMessage(e instanceof Error ? e.message : adminText(locale, 'saveFailed'));
     } finally {
       setFormBusy(null);
+    }
+  };
+
+  // 開催中プロジェクトの終了（編集フォームの「プロジェクトの管理」から）。
+  // 確認ダイアログを挟み、成功したら一覧の状態を終了に更新する
+  // （終了後は削除ボタンが出て、状態の変更はできなくなる）。
+  const handleEndProject = async (event: EventConfig) => {
+    if (!window.confirm(adminText(locale, 'confirmEndProject'))) return;
+    setEnding(true);
+    setMessage('');
+    try {
+      const data = await callApi(`/api/events/${event.id}/end`, { method: 'POST' });
+      const status =
+        typeof data.event?.status === 'string' ? data.event.status : 'ended';
+      setEvents((prev) =>
+        prev.map((e) => (e.id === event.id ? { ...e, status } : e)),
+      );
+      setForm((prev) => ({ ...prev, status: 'draft' }));
+      setMessage(adminText(locale, 'projectEndDone'));
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : adminText(locale, 'projectEndFailed'));
+    } finally {
+      setEnding(false);
     }
   };
 
@@ -955,6 +992,41 @@ export default function EventAdminPage() {
                 {adminText(locale, 'createLiveButton')}
               </span>
             </button>
+          </div>
+        )}
+        {selected && (selected.status === 'live' || selected.status === 'ended') && (
+          <div
+            style={{
+              marginTop: 24,
+              paddingTop: 20,
+              borderTop: `1px solid ${ADMIN_CARD_BORDER}`,
+            }}
+          >
+            <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 10px' }}>
+              {adminText(locale, 'projectManageTitle')}
+            </h3>
+            {selected.status === 'live' ? (
+              <>
+                <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
+                  {adminText(locale, 'projectEndNote')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleEndProject(selected)}
+                  disabled={ending}
+                  style={{ ...dangerButtonStyle, marginTop: 14 }}
+                >
+                  <span style={adminButtonContentStyle}>
+                    {ending && <ButtonSpinner />}
+                    {adminText(locale, 'projectEndButton')}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
+                {adminText(locale, 'projectEndedNote')}
+              </p>
+            )}
           </div>
         )}
         {message && <p style={adminFeedbackStyle}>{message}</p>}
