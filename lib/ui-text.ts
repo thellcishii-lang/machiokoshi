@@ -4190,10 +4190,10 @@ export const ADMIN_TEXT = {
     ko: '② 예약 발송',
   },
   navCoupons: {
-    ja: '③ クーポン管理',
-    en: '③ Coupons',
-    zh: '③ 优惠券管理',
-    ko: '③ 쿠폰 관리',
+    ja: '③ 参加店・クーポン管理',
+    en: '③ Shops & coupons',
+    zh: '③ 参展商・优惠券管理',
+    ko: '③ 출점자・쿠폰 관리',
   },
   navReviews: {
     ja: '⑤ レビュー管理',
