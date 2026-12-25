@@ -6710,6 +6710,30 @@ export const ADMIN_TEXT = {
     zh: '请用逗号分隔。',
     ko: '쉼표로 구분해 입력해 주세요.',
   },
+  siteGaLabel: {
+    ja: 'Googleアナリティクス測定ID',
+    en: 'Google Analytics measurement ID',
+    zh: 'Google Analytics 衡量 ID',
+    ko: 'Google 애널리틱스 측정 ID',
+  },
+  siteGaNote: {
+    ja: '「G-」で始まる測定IDを入れると、お客さん画面と特設サイトのアクセスがGoogleアナリティクスで計測されます。空欄の間は計測しません。',
+    en: 'Enter a measurement ID starting with "G-" to measure visits to the visitor screens and the special site in Google Analytics. Leave it blank to turn measurement off.',
+    zh: '输入以「G-」开头的衡量 ID，即可在 Google Analytics 中衡量访客页面和特设网站的访问量。留空则不进行衡量。',
+    ko: '「G-」로 시작하는 측정 ID를 입력하면 방문자 화면과 특설 사이트의 접속이 Google 애널리틱스로 측정됩니다. 비워 두면 측정하지 않습니다.',
+  },
+  siteGaUnsetBadge: {
+    ja: '未設定',
+    en: 'Not set',
+    zh: '未设置',
+    ko: '미설정',
+  },
+  siteGaClear: {
+    ja: '未設定に戻す',
+    en: 'Clear',
+    zh: '恢复未设置',
+    ko: '미설정으로 되돌리기',
+  },
   loginBonusSettingsTitle: {
     ja: 'ログインボーナス設定',
     en: 'Login bonus settings',

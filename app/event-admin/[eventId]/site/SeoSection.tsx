@@ -143,6 +143,7 @@ type ItemKey = 'title' | 'description' | 'keywords';
 interface SiteSeoResponse {
   seo: SiteSeo;
   auto: AutoSiteSeo;
+  gaMeasurementId: string | null;
 }
 
 const MAX_LENGTH: Record<ItemKey, number> = {
@@ -178,6 +179,11 @@ export function SeoSection({
     {},
   );
   const [errors, setErrors] = useState<Partial<Record<ItemKey, string>>>({});
+  const [gaStored, setGaStored] = useState<string | null>(null);
+  const [gaDraft, setGaDraft] = useState('');
+  const [gaBusy, setGaBusy] = useState(false);
+  const [gaFeedback, setGaFeedback] = useState('');
+  const [gaError, setGaError] = useState('');
 
   const applyResponse = useCallback((data: SiteSeoResponse) => {
     setStored(data.seo);
@@ -187,6 +193,8 @@ export function SeoSection({
       description: data.seo.description ?? data.auto.description,
       keywords: data.seo.keywords ?? data.auto.keywords,
     });
+    setGaStored(data.gaMeasurementId ?? null);
+    setGaDraft(data.gaMeasurementId ?? '');
   }, []);
 
   const load = useCallback(async () => {
@@ -228,6 +236,27 @@ export function SeoSection({
         }));
       } finally {
         setBusyItem(null);
+      }
+    },
+    [callApi, eventId, applyResponse, locale],
+  );
+
+  const saveGa = useCallback(
+    async (value: string | null) => {
+      setGaBusy(true);
+      setGaError('');
+      setGaFeedback('');
+      try {
+        const data = (await callApi(`/api/events/${eventId}/site-seo`, {
+          method: 'PUT',
+          body: JSON.stringify({ gaMeasurementId: value }),
+        })) as SiteSeoResponse;
+        applyResponse(data);
+        setGaFeedback(adminText(locale, 'savedMessage'));
+      } catch (e) {
+        setGaError(e instanceof Error ? e.message : '保存に失敗しました');
+      } finally {
+        setGaBusy(false);
       }
     },
     [callApi, eventId, applyResponse, locale],
@@ -326,6 +355,52 @@ export function SeoSection({
             adminText(locale, 'siteSeoKeywordsLabel'),
             adminText(locale, 'siteSeoKeywordsNote'),
           )}
+          <div style={itemBoxStyle}>
+            <p style={itemTitleStyle}>
+              {adminText(locale, 'siteGaLabel')}
+              {gaStored === null ? (
+                <span style={badgeStyle}>
+                  {adminText(locale, 'siteGaUnsetBadge')}
+                </span>
+              ) : (
+                <span style={editedBadgeStyle}>
+                  {adminText(locale, 'siteLegalEditedBadge')}
+                </span>
+              )}
+            </p>
+            <input
+              style={{ ...inputStyle, marginTop: 12 }}
+              type="text"
+              value={gaDraft}
+              placeholder="G-XXXXXXXXXX"
+              onChange={(e) => setGaDraft(e.target.value)}
+            />
+            <p style={noteTextStyle}>{adminText(locale, 'siteGaNote')}</p>
+            <div
+              style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}
+            >
+              <button
+                type="button"
+                style={primaryButtonStyle}
+                disabled={gaBusy}
+                onClick={() => void saveGa(gaDraft)}
+              >
+                {adminText(locale, 'saveButton')}
+              </button>
+              {gaStored !== null && (
+                <button
+                  type="button"
+                  style={dangerButtonStyle}
+                  disabled={gaBusy}
+                  onClick={() => void saveGa(null)}
+                >
+                  {adminText(locale, 'siteGaClear')}
+                </button>
+              )}
+            </div>
+            {gaError && <p style={errorTextStyle}>{gaError}</p>}
+            {gaFeedback && <p style={adminFeedbackStyle}>{gaFeedback}</p>}
+          </div>
         </>
       )}
     </section>

@@ -115,6 +115,10 @@ import {
   parseSeoKeywords,
   parseSeoTitle,
 } from './event-site-seo';
+import {
+  normalizeGaMeasurementId,
+  parseGaMeasurementId,
+} from './google-analytics';
 
 const EVENTS_COLLECTION = 'events';
 
@@ -163,6 +167,8 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     siteSeoTitle: parseSeoTitle(data.siteSeoTitle),
     siteSeoDescription: parseSeoDescription(data.siteSeoDescription),
     siteSeoKeywords: parseSeoKeywords(data.siteSeoKeywords),
+    // GA 測定 ID も導入前のイベントには項目自体が無いため未設定（null）に倒す
+    gaMeasurementId: parseGaMeasurementId(data.gaMeasurementId),
     // トップ掲載の設定も導入前のイベントには項目が無いため既定値に倒す
     topPlacementEnabled: parseTopPlacementEnabled(data.topPlacementEnabled),
     topPlacementPrice: parseTopPlacementPrice(data.topPlacementPrice),
@@ -308,6 +314,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     siteSeoTitle: null,
     siteSeoDescription: null,
     siteSeoKeywords: null,
+    // GA 測定 ID も作成時点では未設定（計測しない。特設サイト編集画面で設定する）
+    gaMeasurementId: null,
     // トップ掲載も作成時点では無効・料金未設定（特設サイト編集画面で設定する）
     topPlacementEnabled: false,
     topPlacementPrice: null,
@@ -519,6 +527,7 @@ export type UpdateEventInput = Partial<
     | 'siteSeoTitle'
     | 'siteSeoDescription'
     | 'siteSeoKeywords'
+  | 'gaMeasurementId'
     | 'topPlacementEnabled'
     | 'topPlacementPrice'
     | 'loginBonusEnabled'
@@ -704,6 +713,11 @@ export async function updateEvent(
     patch.siteSeoKeywords !== undefined
       ? normalizeSeoKeywords(patch.siteSeoKeywords)
       : undefined;
+  // GA 測定 ID も検証・正規化してから保存する（null は未設定＝計測しないに戻す）
+  const gaMeasurementId =
+    patch.gaMeasurementId !== undefined
+      ? normalizeGaMeasurementId(patch.gaMeasurementId)
+      : undefined;
   // トップ掲載の設定も検証・正規化してから保存する
   const topPlacementEnabled =
     patch.topPlacementEnabled !== undefined
@@ -817,6 +831,7 @@ export async function updateEvent(
       ...(siteSeoTitle !== undefined ? { siteSeoTitle } : {}),
       ...(siteSeoDescription !== undefined ? { siteSeoDescription } : {}),
       ...(siteSeoKeywords !== undefined ? { siteSeoKeywords } : {}),
+      ...(gaMeasurementId !== undefined ? { gaMeasurementId } : {}),
       ...(topPlacementEnabled !== undefined ? { topPlacementEnabled } : {}),
       ...(topPlacementPrice !== undefined ? { topPlacementPrice } : {}),
       ...(loginBonusEnabled !== undefined ? { loginBonusEnabled } : {}),

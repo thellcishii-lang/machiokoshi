@@ -65,6 +65,7 @@ import {
   normalizeSeoTitle,
   type SiteSeo,
 } from '@/lib/event-site-seo';
+import { normalizeGaMeasurementId } from '@/lib/google-analytics';
 import {
   getSitePreviewRecord,
   mergeDraftOverEvent,
@@ -124,6 +125,9 @@ export async function GET(
     // 自動生成の文面そのもの（未設定の項目に何が出るかの確認用）
     seo: buildSiteSeo(base),
     seoAuto: generateAutoSiteSeo(guard.event),
+    // GA4 測定 ID（未設定は null = 計測しない。本番だけの設定で、
+    // プレビュー下書きには入らない）
+    gaMeasurementId: guard.event.gaMeasurementId ?? null,
     ...(target === 'preview' ? { target: 'preview', hasDraft } : {}),
   });
 }
@@ -160,6 +164,9 @@ export async function PUT(
   // 明示的な null・空文字は「自動生成に戻す」）。
   const seoPatch: UpdateEventInput = {};
   let seoAfter: SiteSeo | null = null;
+  // GA 測定 ID は gaMeasurementId を含めた場合だけ更新する（本番だけ。
+  // プレビュー下書きの対象外なので、preview 指定で送られたら断る）。
+  let gaAfter: string | null | undefined;
   try {
     next = {
       siteDescription: normalizeSiteDescription(body.siteDescription),
@@ -244,6 +251,15 @@ export async function PUT(
       }
       seoAfter = merged;
     }
+    if (body.gaMeasurementId !== undefined) {
+      if (target === 'preview') {
+        throw new Error(
+          'gaMeasurementId は本番だけの設定です。target を省略して送ってください。',
+        );
+      }
+      gaAfter = normalizeGaMeasurementId(body.gaMeasurementId);
+      seoPatch.gaMeasurementId = gaAfter;
+    }
   } catch (error) {
     return NextResponse.json(
       {
@@ -287,6 +303,13 @@ export async function PUT(
   if (seoAfter) {
     changes.push(...summarizeSiteSeoDiff(buildSiteSeo(base), seoAfter));
   }
+  if (gaAfter !== undefined && gaAfter !== (base.gaMeasurementId ?? null)) {
+    changes.push(
+      gaAfter
+        ? `Googleアナリティクス測定IDを「${gaAfter}」に変更しました`
+        : 'Googleアナリティクス測定IDを未設定（計測しない）に戻しました',
+    );
+  }
 
   try {
     if (target === 'preview') {
@@ -328,6 +351,8 @@ export async function PUT(
     ...next,
     bandDisplayName,
     seo: seoAfter ?? buildSiteSeo(base),
+    gaMeasurementId:
+      gaAfter !== undefined ? gaAfter : (guard.event.gaMeasurementId ?? null),
     summary,
     ...(target === 'preview' ? { target: 'preview' } : {}),
   });
