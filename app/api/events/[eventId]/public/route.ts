@@ -167,6 +167,10 @@ export async function GET(
       // 生の値をそのまま出し、未設定（null）の項目は表示側（本家）が
       // 自動生成の文面に倒す（null = 自動生成を使う、が契約）
       siteSeo: buildSiteSeo(event),
+      // GA4 測定 ID（管理人が設定した値。未設定は null = 計測しない。
+      // 特設サイト側で同じ ID のタグを出すための契約。お客さん画面側は
+      // 町おこし自身がタグを出す）
+      gaMeasurementId: event.gaMeasurementId ?? null,
       // チャットの出し方（マスター・表示・機能オンオフ）。
       // お客さんアプリは visible（アプリ表示）の間だけチャット
       // タイルとフローティングボタンを出し、特設サイト（本家）は

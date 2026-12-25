@@ -315,6 +315,15 @@ export interface EventConfig {
   /** 特設サイトの SEO 設定（キーワード）。ページタイトルと同じ扱い。 */
   siteSeoKeywords: string | null;
   /**
+   * Google アナリティクス（GA4）の測定 ID（G-XXXXXXXXXX）。
+   * 管理人が特設サイト編集画面の「SEO設定」で設定する。未設定は null で、
+   * その間はタグを出さない（計測しない）。設定するとお客さん画面に
+   * gtag.js が入り、本家へは /public の gaMeasurementId として渡す。
+   * 検証・正規化は lib/google-analytics.ts。導入前に作られた
+   * プロジェクトには項目自体が無いため、読み取り時は null に倒す。
+   */
+  gaMeasurementId?: string | null;
+  /**
    * 特設サイトのトップ掲載（先頭5枠）課金を有効にするか。管理人が
    * 特設サイト編集画面で設定する。既定オフ。オンの間、参加店は
    * topPlacementPrice の月額を払ってトップに優先表示できる

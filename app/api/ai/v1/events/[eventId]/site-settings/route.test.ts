@@ -214,6 +214,7 @@ describe('GET /api/ai/v1/events/[eventId]/site-settings', () => {
     expect(body).toEqual({
       ...BASE_SETTINGS,
       seo: { title: null, description: null, keywords: null },
+      gaMeasurementId: null,
       seoAuto: {
         title: 'テストプロジェクト｜町おこし特設サイト',
         description:

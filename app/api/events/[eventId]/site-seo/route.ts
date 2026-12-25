@@ -18,12 +18,15 @@ import {
   type AutoSiteSeo,
   type SiteSeo,
 } from '@/lib/event-site-seo';
+import { normalizeGaMeasurementId } from '@/lib/google-analytics';
 
 export const dynamic = 'force-dynamic';
 
 interface SiteSeoResponse {
   /** 保存されている値（未設定の項目は null = 自動生成） */
   seo: SiteSeo;
+  /** GA4 測定 ID（未設定は null = 計測しない） */
+  gaMeasurementId: string | null;
   /** 未設定の項目に使われる自動生成の文面（編集画面の初期値・AI編集と共通） */
   auto: AutoSiteSeo;
 }
@@ -35,9 +38,11 @@ function buildResponse(event: {
   siteSeoTitle: string | null;
   siteSeoDescription: string | null;
   siteSeoKeywords: string | null;
+  gaMeasurementId?: string | null;
 }): SiteSeoResponse {
   return {
     seo: buildSiteSeo(event),
+    gaMeasurementId: event.gaMeasurementId ?? null,
     auto: generateAutoSiteSeo(event),
   };
 }
@@ -83,6 +88,9 @@ export async function PUT(
     if ('keywords' in body) {
       patch.siteSeoKeywords = normalizeSeoKeywords(body.keywords);
     }
+    if ('gaMeasurementId' in body) {
+      patch.gaMeasurementId = normalizeGaMeasurementId(body.gaMeasurementId);
+    }
   } catch (error) {
     return NextResponse.json(
       {
@@ -110,7 +118,14 @@ export async function PUT(
     );
   }
   return NextResponse.json(
-    buildResponse({ ...guard.event, ...mergedSeo(guard.event, patch) }),
+    buildResponse({
+      ...guard.event,
+      ...mergedSeo(guard.event, patch),
+      gaMeasurementId:
+        patch.gaMeasurementId !== undefined
+          ? patch.gaMeasurementId
+          : (guard.event.gaMeasurementId ?? null),
+    }),
   );
 }
 
