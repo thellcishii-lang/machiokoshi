@@ -145,8 +145,6 @@ interface PublicCoupon {
   exhibitorId: string;
   exhibitorName: string;
   keywords: string[];
-  /** クーポン画像。旧データは未設定 */
-  imageUrl?: string | null;
 }
 
 interface MemberClaim {
@@ -155,8 +153,6 @@ interface MemberClaim {
   title: string;
   exhibitorName: string;
   status: 'claimed' | 'redeemed';
-  /** クーポン画像。旧データは未設定 */
-  imageUrl?: string | null;
 }
 
 interface MemberFreeCoupon {
@@ -1113,12 +1109,38 @@ export default function EventVisitorPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/events/${eventId}/public`);
-        if (!res.ok) {
+        // 低転送（TC）: 公開データは端末にも持ち、転送が止まって
+        // いても（TC上限・圏外）キャッシュで開けるようにする。
+        const cachedPublic = (() => {
+          try {
+            const raw = window.localStorage.getItem(`tc-public:${eventId}`);
+            return raw ? JSON.parse(raw) : null;
+          } catch {
+            return null;
+          }
+        })();
+        let data: { event?: PublicEvent } | null = null;
+        try {
+          const res = await fetch(`/api/events/${eventId}/public`);
+          if (res.ok) {
+            data = await res.json();
+            try {
+              window.localStorage.setItem(
+                `tc-public:${eventId}`,
+                JSON.stringify(data),
+              );
+            } catch {
+              // 保存できなくても表示は続行する
+            }
+          }
+        } catch {
+          // キャッシュへ倒す
+        }
+        if (!data?.event) data = cachedPublic;
+        if (!data?.event) {
           if (!cancelled) setPhase('not-found');
           return;
         }
-        const data = await res.json();
         if (cancelled) return;
         const ev = data.event as PublicEvent;
         setEvent(ev);
@@ -1651,6 +1673,26 @@ export default function EventVisitorPage() {
 
   // ログインボーナスも購読者だけが持つ（未登録なら loginBonus: null）
   const loadLoginBonus = async (currentUser: User) => {
+    // 低転送（TC）: 同日チェックイン済みの状態は端末に持ち、
+    // 取得 API を呼ばない（毎日開いても転送しない）。
+    try {
+      const todayJst = new Date(Date.now() + 9 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+      const raw = window.localStorage.getItem(`tc-login-bonus:${eventId}`);
+      if (raw) {
+        const cached = JSON.parse(raw) as {
+          date?: string;
+          view?: MemberLoginBonus;
+        };
+        if (cached.date === todayJst && cached.view?.checkedInToday) {
+          setLoginBonus(cached.view);
+          return;
+        }
+      }
+    } catch {
+      // キャッシュが読めなければ通常取得へ
+    }
     try {
       const idToken = await currentUser.getIdToken();
       const res = await fetch(`/api/events/${eventId}/login-bonus`, {
@@ -1685,6 +1727,19 @@ export default function EventVisitorPage() {
       }
       if (data.loginBonus) {
         setLoginBonus(data.loginBonus as MemberLoginBonus);
+        try {
+          window.localStorage.setItem(
+            `tc-login-bonus:${eventId}`,
+            JSON.stringify({
+              date: new Date(Date.now() + 9 * 60 * 60 * 1000)
+                .toISOString()
+                .slice(0, 10),
+              view: data.loginBonus,
+            }),
+          );
+        } catch {
+          // 保存できなくてもチェックイン自体は完了している
+        }
       }
       if (
         Array.isArray(data.issuedCouponIds) &&
@@ -3017,19 +3072,6 @@ export default function EventVisitorPage() {
                         🏢 {claim.exhibitorName}
                       </span>
                     </div>
-                    {claim.imageUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={claim.imageUrl}
-                        alt=""
-                        style={{
-                          width: '100%',
-                          borderRadius: 10,
-                          display: 'block',
-                          marginTop: 10,
-                        }}
-                      />
-                    )}
                     <div style={{ fontWeight: 800, fontSize: 17, marginTop: 8 }}>{claim.title}</div>
                     {detailParts.length > 0 && (
                       <p style={{ fontSize: 12.5, color: '#475569', margin: '4px 0 0' }}>
@@ -3866,19 +3908,6 @@ export default function EventVisitorPage() {
                         key={coupon.id}
                         style={{ padding: '13px 14px 15px', borderTop: '1px solid #f1f5f9' }}
                       >
-                        {coupon.imageUrl && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={coupon.imageUrl}
-                            alt=""
-                            style={{
-                              width: '100%',
-                              borderRadius: 10,
-                              display: 'block',
-                              marginBottom: 10,
-                            }}
-                          />
-                        )}
                         {coupon.keywords[0] && (
                           <span
                             style={{
