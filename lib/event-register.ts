@@ -67,7 +67,11 @@ export function evaluateRegistration(
   if (event.status !== 'live') return { allowed: false, reason: 'not-live' };
   if (today < event.startDate) return { allowed: false, reason: 'before-period' };
   if (today > event.endDate) return { allowed: false, reason: 'after-period' };
-  if (!alreadyRegistered && subscriberCount >= event.subscriberCap) {
+  if (
+    !alreadyRegistered &&
+    event.subscriberCap !== null &&
+    subscriberCount >= event.subscriberCap
+  ) {
     return { allowed: false, reason: 'cap-reached' };
   }
   return { allowed: true };

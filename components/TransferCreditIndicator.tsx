@@ -108,7 +108,11 @@ export function TransferCreditIndicator({
         <span>
           基本{status.includedPacks}パック＋購入{status.purchasedPacks}パック
           （1パック = {status.tcPerPack.toLocaleString('ja-JP')} TC / ¥
-          {status.priceYenPerPack.toLocaleString('ja-JP')}・月）
+          {status.priceYenPerPack.toLocaleString('ja-JP')}・月
+          {status.scope === 'contract'
+            ? `、${status.pooledProjectLimit}プロジェクトで共有`
+            : ''}
+          {status.periodEnd ? `、${status.periodEnd}にリセット` : ''}）
         </span>
         {purchaseUrl ? (
           <a
@@ -117,7 +121,7 @@ export function TransferCreditIndicator({
             rel="noreferrer"
             style={{ fontWeight: 700, color: '#8B5E34' }}
           >
-            TCを追加購入 →
+            TCを追加購入（途中は日割り・枠は即時満額）→
           </a>
         ) : (
           <span>購入リンク未設定（要確認）</span>

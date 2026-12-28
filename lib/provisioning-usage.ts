@@ -28,14 +28,14 @@ export interface UsageEvent {
   status: EventStatus;
   /** 現在の登録者数（subscribers の件数） */
   subscriberCount: number;
-  subscriberCap: number;
+  subscriberCap: number | null;
   couponCap: number;
 }
 
 export interface OrganizerUsage {
   contractId: string;
   /** 契約枠 */
-  subscriberCap: number;
+  subscriberCap: number | null;
   couponCap: number;
   /** 一時上げの終了日時（ISO文字列）。未設定・旧レコードでは null */
   tempSubscriberCapUntil: string | null;

@@ -37,7 +37,7 @@ export interface ProvisionOrganizerInput {
   phone?: string;
   /** 使用開始日（決済完了日, 'YYYY-MM-DD'）。新規作成時のみ使う */
   startDate: string;
-  subscriberCap?: number;
+  subscriberCap?: number | null;
   couponCap?: number;
   /**
    * 一時的な枠上げの期限（ISO日付文字列）。任意項目:
@@ -173,8 +173,9 @@ export function buildProvisioningUpdate(
   }
   if (typeof input.address === 'string') patch.address = input.address;
   if (typeof input.phone === 'string') patch.phone = input.phone;
-  if (typeof input.subscriberCap === 'number' && Number.isFinite(input.subscriberCap)) {
-    patch.subscriberCap = input.subscriberCap;
+  // 購読者は無制限（2026-12-29）。旧枠が送られてきても null に倒す。
+  if (input.subscriberCap !== undefined) {
+    patch.subscriberCap = null;
   }
   if (typeof input.couponCap === 'number' && Number.isFinite(input.couponCap)) {
     patch.couponCap = input.couponCap;

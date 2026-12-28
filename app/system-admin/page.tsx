@@ -204,7 +204,7 @@ export default function SystemAdminPage() {
                     </a>
                     <div style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>
                       {org.email} ／ 使用開始日 {org.startDate} ／ 状態 {org.status === 'active' ? '有効' : '停止中'} ／
-                      枠：購読 {org.subscriberCap.toLocaleString('ja-JP')}人・クーポン {org.couponCap}件
+                      枠：購読 無制限・クーポン {org.couponCap}件
                     </div>
                   </li>
                 ))}

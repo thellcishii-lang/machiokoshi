@@ -110,8 +110,8 @@ export interface EventConfig {
   resetMode: EventResetMode;
   /** リセット時刻（JST, 'HH:MM'）。プロジェクトごとに変更可能 */
   resetTime: string;
-  /** 購読者上限 */
-  subscriberCap: number;
+  /** 購読者上限。null = 無制限（2026-12-29 決定: ¥39,800で上限なし） */
+  subscriberCap: number | null;
   /** プロジェクトのデフォルト言語（主催者が設定）。個人の言語選択がこれを上書きする */
   defaultLocale: Locale;
   /**
@@ -490,7 +490,8 @@ export const EVENT_SUBCOLLECTIONS = {
 export type EventSubcollection =
   (typeof EVENT_SUBCOLLECTIONS)[keyof typeof EVENT_SUBCOLLECTIONS];
 
-export const DEFAULT_SUBSCRIBER_CAP = 50_000;
+/** 購読者上限の既定。null = 無制限（旧50,000枠は廃止） */
+export const DEFAULT_SUBSCRIBER_CAP: number | null = null;
 export const MAX_COUPONS_PER_EVENT = 100;
 /**
  * 1主催者が同時に仕込めるプロジェクト数の上限（下書き＋開催中）。
@@ -528,7 +529,7 @@ export interface CreateEventInput {
   status?: 'draft' | 'live';
   resetMode?: EventResetMode;
   resetTime?: string;
-  subscriberCap?: number;
+  subscriberCap?: number | null;
   defaultLocale?: Locale;
   admissionQrEnabled?: boolean;
   stampGoalCount?: number;
@@ -1397,9 +1398,9 @@ export type SubscriberUsageLevel = 'normal' | 'warning' | 'full';
  */
 export function subscriberUsage(
   count: number,
-  cap: number,
+  cap: number | null,
 ): { percent: number; level: SubscriberUsageLevel } {
-  if (cap <= 0) return { percent: 0, level: 'normal' };
+  if (cap === null || cap <= 0) return { percent: 0, level: 'normal' };
   const ratio = count / cap;
   const percent = Math.min(100, Math.round(ratio * 100));
   const level: SubscriberUsageLevel = ratio >= 1 ? 'full' : ratio >= 0.9 ? 'warning' : 'normal';

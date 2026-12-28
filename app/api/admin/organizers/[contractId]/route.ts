@@ -46,23 +46,23 @@ export async function PATCH(
   }
 
   const patch: {
-    subscriberCap?: number;
+    subscriberCap?: number | null;
     couponCap?: number;
     status?: OrganizerStatus;
     billingOptionEnabled?: boolean;
     adsOptionEnabled?: boolean;
   } = {};
-  for (const field of ['subscriberCap', 'couponCap'] as const) {
-    const value = body[field];
-    if (value !== undefined) {
-      if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-        return NextResponse.json(
-          { error: `${field} は1以上の整数で指定してください` },
-          { status: 400 },
-        );
-      }
-      patch[field] = value;
+  // 購読者は無制限（null）。旧枠の数値が来ても null に倒す。
+  if (body.subscriberCap !== undefined) patch.subscriberCap = null;
+  if (body.couponCap !== undefined) {
+    const value = body.couponCap;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+      return NextResponse.json(
+        { error: 'couponCap は1以上の整数で指定してください' },
+        { status: 400 },
+      );
     }
+    patch.couponCap = value;
   }
   if (body.status !== undefined) {
     if (body.status !== 'active' && body.status !== 'suspended') {

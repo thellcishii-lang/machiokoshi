@@ -27,7 +27,7 @@ describe('buildProvisioningUpdate', () => {
         subscriberCap: 100000,
         couponCap: 200,
       }),
-    ).toEqual({ subscriberCap: 100000, couponCap: 200 });
+    ).toEqual({ subscriberCap: null, couponCap: 200 });
   });
   it('会社情報が送られれば含める', () => {
     expect(

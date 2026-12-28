@@ -33,7 +33,6 @@ export default function SystemAdminOrganizerDetailPage() {
   const [user, setUser] = useState<User | null>(null);
   const [organizer, setOrganizer] = useState<Organizer | null>(null);
   const [events, setEvents] = useState<EventConfig[]>([]);
-  const [subscriberCap, setSubscriberCap] = useState('');
   const [couponCap, setCouponCap] = useState('');
   const [eventCaps, setEventCaps] = useState<Record<string, { subscriberCap: string; couponCap: string }>>({});
   const [message, setMessage] = useState('');
@@ -69,11 +68,10 @@ export default function SystemAdminOrganizerDetailPage() {
       const data = await callApi(`/api/admin/organizers/${encodeURIComponent(contractId)}`);
       setOrganizer(data.organizer);
       setEvents(data.events ?? []);
-      setSubscriberCap(String(data.organizer.subscriberCap));
       setCouponCap(String(data.organizer.couponCap));
       const caps: Record<string, { subscriberCap: string; couponCap: string }> = {};
       for (const ev of (data.events ?? []) as EventConfig[]) {
-        caps[ev.id] = { subscriberCap: String(ev.subscriberCap), couponCap: String(ev.couponCap) };
+        caps[ev.id] = { subscriberCap: '', couponCap: String(ev.couponCap) };
       }
       setEventCaps(caps);
     } catch (e) {
@@ -92,7 +90,7 @@ export default function SystemAdminOrganizerDetailPage() {
       const data = await callApi(`/api/admin/organizers/${encodeURIComponent(contractId)}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          subscriberCap: Number(subscriberCap),
+          subscriberCap: null,
           couponCap: Number(couponCap),
         }),
       });
@@ -134,7 +132,7 @@ export default function SystemAdminOrganizerDetailPage() {
       await callApi(`/api/admin/events/${eventId}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          subscriberCap: Number(caps.subscriberCap),
+          subscriberCap: null,
           couponCap: Number(caps.couponCap),
         }),
       });
@@ -198,10 +196,7 @@ export default function SystemAdminOrganizerDetailPage() {
 
       <section style={{ marginTop: 24, borderTop: '1px solid #e2e8f0', paddingTop: 16 }}>
         <h2 style={{ fontSize: 15, fontWeight: 700 }}>契約枠（新規イベントの既定値）</h2>
-        <label style={labelStyle}>
-          購読者上限
-          <input style={inputStyle} type="number" min={1} value={subscriberCap} onChange={(e) => setSubscriberCap(e.target.value)} />
-        </label>
+        <div style={{ fontSize: 14, marginBottom: 12 }}>購読者上限：無制限（配信も無制限）</div>
         <label style={labelStyle}>
           クーポン上限
           <input style={inputStyle} type="number" min={1} value={couponCap} onChange={(e) => setCouponCap(e.target.value)} />
@@ -230,21 +225,7 @@ export default function SystemAdminOrganizerDetailPage() {
                   {ev.startDate} 〜 {ev.endDate} ／ 状態 {ev.status}
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 8 }}>
-                  <label style={{ fontSize: 13, fontWeight: 600 }}>
-                    購読者上限
-                    <input
-                      style={{ ...inputStyle, width: 140 }}
-                      type="number"
-                      min={1}
-                      value={eventCaps[ev.id]?.subscriberCap ?? ''}
-                      onChange={(e) =>
-                        setEventCaps((prev) => ({
-                          ...prev,
-                          [ev.id]: { ...(prev[ev.id] ?? { couponCap: '' }), subscriberCap: e.target.value },
-                        }))
-                      }
-                    />
-                  </label>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>購読者上限：無制限</span>
                   <label style={{ fontSize: 13, fontWeight: 600 }}>
                     クーポン上限
                     <input

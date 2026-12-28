@@ -4,6 +4,7 @@
 // - POST: 本家連携（HMAC署名）のみ。決済完了後に購入パック数を
 //   絶対値で反映する。Square リンク自体は環境変数 TC_PURCHASE_URL
 //   で受け取り、未設定の間は購入ボタンを出さない（リンクは作らない）。
+//   購入そのものは ./purchase（Square API、日割り即時課金＋次回合算）。
 import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
 import { verifyProvisioningRequest } from '@/lib/provisioning-auth';
@@ -39,7 +40,7 @@ export async function POST(
     return NextResponse.json({ error: '署名検証に失敗しました' }, { status: 401 });
   }
   const { eventId } = await params;
-  let body: { purchasedPacks?: unknown; subscriptionStatus?: unknown };
+  let body: { purchasedPacks?: unknown; subscriptionStatus?: unknown; cycleStartDate?: unknown; nextBillingDate?: unknown; squareCustomerId?: unknown; squareCardId?: unknown; squareSubscriptionId?: unknown };
   try {
     body = JSON.parse(rawBody || '{}');
   } catch {
@@ -56,10 +57,20 @@ export async function POST(
       { status: 400 },
     );
   }
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const status = await setPurchasedPacks(
     eventId,
     body.purchasedPacks,
     typeof body.subscriptionStatus === 'string' ? body.subscriptionStatus : null,
+    {
+      cycle: {
+        cycleStartDate: str(body.cycleStartDate),
+        nextBillingDate: str(body.nextBillingDate),
+      },
+      squareCustomerId: str(body.squareCustomerId),
+      squareCardId: str(body.squareCardId),
+      squareSubscriptionId: str(body.squareSubscriptionId),
+    },
   );
   return NextResponse.json({ transferCredit: status });
 }

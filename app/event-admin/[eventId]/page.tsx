@@ -347,8 +347,9 @@ export default function EventDashboardPage() {
                 <span>
                   {(event.subscriberCount ?? 0).toLocaleString('ja-JP')}
                   {adminText(locale, 'peopleSuffix')} /{' '}
-                  {Number(event.subscriberCap).toLocaleString('ja-JP')}
-                  {adminText(locale, 'peopleSuffix')}（{usage.percent}%）
+                  {event.subscriberCap === null
+                    ? adminText(locale, 'unlimitedLabel')
+                    : `${Number(event.subscriberCap).toLocaleString('ja-JP')}${adminText(locale, 'peopleSuffix')}（${usage.percent}%）`}
                 </span>
               </div>
               <div
