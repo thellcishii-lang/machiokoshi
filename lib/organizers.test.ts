@@ -16,13 +16,13 @@ describe('shouldBlockForPasswordChange', () => {
 describe('resolveEffectiveCaps', () => {
   it('契約者レコードがあれば契約枠を使う（イベント作成時の継承）', () => {
     expect(resolveEffectiveCaps({ subscriberCap: 200000, couponCap: 100 })).toEqual({
-      subscriberCap: 200000,
+      subscriberCap: null,
       couponCap: 100,
     });
   });
-  it('契約者レコードが無ければ既定値（購読者50,000 / クーポン100）', () => {
+  it('契約者レコードが無ければ既定値（購読者無制限 / クーポン100）', () => {
     expect(resolveEffectiveCaps(null)).toEqual({
-      subscriberCap: 50000,
+      subscriberCap: null,
       couponCap: 100,
     });
   });

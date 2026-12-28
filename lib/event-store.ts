@@ -136,7 +136,8 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     endDate: data.endDate,
     resetMode: data.resetMode,
     resetTime: data.resetTime,
-    subscriberCap: data.subscriberCap,
+    // 購読者は無制限（旧枠の保存値が残っていても効かせない）
+    subscriberCap: null,
     defaultLocale: normalizeLocale(data.defaultLocale),
     // 入場用QRは既定オフ。導入前に作られたイベントには項目自体が無い
     admissionQrEnabled: data.admissionQrEnabled === true,
@@ -276,7 +277,7 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     endDate: input.endDate,
     resetMode: input.resetMode ?? DEFAULT_RESET_MODE,
     resetTime,
-    subscriberCap: input.subscriberCap ?? DEFAULT_SUBSCRIBER_CAP,
+    subscriberCap: null,
     defaultLocale: input.defaultLocale ?? DEFAULT_LOCALE,
     admissionQrEnabled: input.admissionQrEnabled ?? false,
     stampGoalCount: input.stampGoalCount ?? DEFAULT_STAMP_GOAL_COUNT,
@@ -444,9 +445,9 @@ export interface CapsPropagationResult {
  */
 export async function propagateCapsToOwnerEvents(
   ownerUid: string,
-  caps: { subscriberCap?: number; couponCap?: number },
+  caps: { subscriberCap?: number | null; couponCap?: number },
 ): Promise<CapsPropagationResult> {
-  const patch: { subscriberCap?: number; couponCap?: number } = {};
+  const patch: { subscriberCap?: number | null; couponCap?: number } = {};
   if (caps.subscriberCap !== undefined) patch.subscriberCap = caps.subscriberCap;
   if (caps.couponCap !== undefined) patch.couponCap = caps.couponCap;
 

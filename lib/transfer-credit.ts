@@ -4,6 +4,12 @@
 // - 原価 ¥1,000 分 = 1,000,000 TC（1 TC = 原価 ¥0.001）
 // - 1,000,000 TC を ¥2,500 のサブスクで売る
 // - 使用率 50%超で黄色、75%超で赤、100%でお客さんは開けても転送できない
+// 2026-12-29 決定:
+// - 基本枠は契約（3プロジェクトでプール）ごとに月1パック含む
+// - 100%時のお客さん文言は「ただいま混み合っています」
+// - 途中購入は価格だけ日割り、枠はその月も満額（+1,000,000 TC/パック）
+// - リセットは暦月ではなく請求サイクル（次回引き落とし日にリセットし、
+//   基本1パック+購入パックから開始。繰り越しなし）
 //
 // 単位の根拠（2026-12-28 時点の試算単価、為替 ¥162/$）:
 // - 帯域 $0.20/GiB → 0.4MB の表示で約 ¥0.0127 = 約13 TC
@@ -19,8 +25,12 @@ export const TC_PER_PACK = 1_000_000;
 export const TC_COST_YEN_PER_PACK = 1_000;
 export const TC_PRICE_YEN_PER_PACK = 2_500;
 export const TC_YEN_PER_CREDIT = TC_COST_YEN_PER_PACK / TC_PER_PACK;
-/** 基本枠（プロジェクトごとに月1パック含む想定。要確認） */
+/** 基本枠（契約ごとに月1パック含む。3プロジェクトでプール） */
 export const TC_INCLUDED_PACKS = 1;
+/** TC をプールするプロジェクト数（契約あたり） */
+export const TC_POOLED_PROJECT_LIMIT = 3;
+/** 100%到達時にお客さんへ出す文言 */
+export const TC_CUSTOMER_BLOCKED_MESSAGE = 'ただいま混み合っています';
 
 const FX_YEN_PER_USD = 162;
 const BANDWIDTH_USD_PER_GIB = 0.2;
@@ -53,7 +63,15 @@ export function tcForRequest(): number {
 export type TransferCreditLevel = 'ok' | 'yellow' | 'red' | 'blocked';
 
 export interface TransferCreditStatus {
+  /** 請求サイクルの期間キー（サイクル開始日 'YYYY-MM-DD'。未設定時は暦月） */
   month: string;
+  periodStart: string | null;
+  /** 次回引き落とし日（この日にリセット）。未設定なら null */
+  periodEnd: string | null;
+  resetType: 'billing-cycle' | 'calendar-month';
+  /** 'contract' = 3プロジェクトでプール */
+  scope: 'contract' | 'project';
+  pooledProjectLimit: number;
   usedTc: number;
   allowanceTc: number;
   includedPacks: number;
@@ -80,6 +98,10 @@ export function buildTransferCreditStatus(input: {
   usedTc: number;
   includedPacks?: number;
   purchasedPacks?: number;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  resetType?: 'billing-cycle' | 'calendar-month';
+  scope?: 'contract' | 'project';
 }): TransferCreditStatus {
   const includedPacks = Math.max(0, Math.floor(input.includedPacks ?? TC_INCLUDED_PACKS));
   const purchasedPacks = Math.max(0, Math.floor(input.purchasedPacks ?? 0));
@@ -88,6 +110,11 @@ export function buildTransferCreditStatus(input: {
   const level = transferCreditLevel(usedTc, allowanceTc);
   return {
     month: input.month,
+    periodStart: input.periodStart ?? null,
+    periodEnd: input.periodEnd ?? null,
+    resetType: input.resetType ?? 'calendar-month',
+    scope: input.scope ?? 'project',
+    pooledProjectLimit: TC_POOLED_PROJECT_LIMIT,
     usedTc,
     allowanceTc,
     includedPacks,
@@ -100,7 +127,7 @@ export function buildTransferCreditStatus(input: {
   };
 }
 
-/** JST の月キー（'YYYY-MM'）。TC は暦月でリセットする。 */
+/** JST の月キー（'YYYY-MM'）。請求日が未設定の契約だけの暫定リセット用。 */
 export function tcMonthKey(now: Date = new Date()): string {
   const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
   return `${jst.getUTCFullYear()}-${String(jst.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -161,3 +188,82 @@ export function classifyCustomerTransfer(
 /** 公開 GET のキャッシュ方針（CDN＋端末。プレビューは対象外）。 */
 export const TC_PUBLIC_CACHE_CONTROL =
   'public, s-maxage=300, stale-while-revalidate=3600';
+
+// ─── 請求サイクル期間 ───
+// 例: サイクル20日目に1パック追加 → 価格は残り1/3の日割りだが
+// 枠は即 +1,000,000 TC。次回引き落とし日にリセットし、
+// 基本1,000,000 + 購入1,000,000 = 2,000,000 TC から開始する。
+
+export interface TcBillingCycle {
+  /** サイクル開始日 'YYYY-MM-DD'（JST） */
+  cycleStartDate: string;
+  /** 次回引き落とし日 'YYYY-MM-DD'（JST）。この日にリセット */
+  nextBillingDate: string;
+}
+
+export interface TcPeriod {
+  /** 台帳ドキュメントキー（サイクル開始日。未設定時は暦月 'YYYY-MM'） */
+  periodKey: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  resetType: 'billing-cycle' | 'calendar-month';
+  /** 期間が進んでいた場合の新しいサイクル（保存し直す）。変化なしは null */
+  rolledCycle: TcBillingCycle | null;
+}
+
+function isDateKey(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** 'YYYY-MM-DD' に1か月足す（月末は翌月末日に丸める）。 */
+export function addOneMonthDateKey(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const nextMonth = m === 12 ? 1 : m + 1;
+  const nextYear = m === 12 ? y + 1 : y;
+  const lastDay = new Date(Date.UTC(nextYear, nextMonth, 0)).getUTCDate();
+  const day = Math.min(d, lastDay);
+  return `${nextYear}-${String(nextMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function jstDateKey(now: Date): string {
+  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  return jst.toISOString().slice(0, 10);
+}
+
+/**
+ * 今の TC 期間を求める（純粋関数）。
+ * 請求サイクルが設定されていれば次回引き落とし日でリセットし、
+ * 過ぎていればサイクルを月単位で進める（繰り越しなし）。
+ * 未設定の契約は請求日が分かるまで暦月で暫定リセットする。
+ */
+export function tcPeriodFor(
+  cycle: Partial<TcBillingCycle> | null | undefined,
+  now: Date = new Date(),
+): TcPeriod {
+  if (!cycle || !isDateKey(cycle.cycleStartDate) || !isDateKey(cycle.nextBillingDate)) {
+    return {
+      periodKey: tcMonthKey(now),
+      periodStart: null,
+      periodEnd: null,
+      resetType: 'calendar-month',
+      rolledCycle: null,
+    };
+  }
+  let start = cycle.cycleStartDate;
+  let end = cycle.nextBillingDate;
+  const today = jstDateKey(now);
+  let rolled = false;
+  // 引き落とし日当日は新しいサイクルの開始（リセット済み）として扱う
+  while (today >= end) {
+    start = end;
+    end = addOneMonthDateKey(end);
+    rolled = true;
+  }
+  return {
+    periodKey: start,
+    periodStart: start,
+    periodEnd: end,
+    resetType: 'billing-cycle',
+    rolledCycle: rolled ? { cycleStartDate: start, nextBillingDate: end } : null,
+  };
+}

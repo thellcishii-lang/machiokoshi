@@ -32,7 +32,8 @@ export interface Organizer {
   /** 使用開始日（決済完了日, 'YYYY-MM-DD'） */
   startDate: string;
   /** 契約枠（運営が決める。イベント作成時の既定値になる） */
-  subscriberCap: number;
+  /** 購読者上限。null = 無制限 */
+  subscriberCap: number | null;
   couponCap: number;
   /**
    * 一時的な枠上げの期限（'YYYY-MM-DD'）。本家が「この月だけ上げる」を
@@ -46,7 +47,7 @@ export interface Organizer {
   /** 代理店コード（保持のみ。集計は本家側） */
   agencyCode: string | null;
   /**
-   * 課金オプション（別料金）が有効かどうか。既定は無効（false）。
+   * 店舗課金オプション（別料金）が有効かどうか。既定は無効（false）。
    * 有効な契約でのみ、店舗課金の画面・API・掲載停止ロジックが動く。
    * 設定はプロビジョニング（本家接続）または運営側の変更で行う。
    * 旧レコード（フィールド自体が無い）は false 扱い。
@@ -103,8 +104,7 @@ function toOrganizer(id: string, data: FirebaseFirestore.DocumentData): Organize
     mustChangePassword: data.mustChangePassword === true,
     status: data.status === 'suspended' ? 'suspended' : 'active',
     startDate: String(data.startDate ?? ''),
-    subscriberCap:
-      typeof data.subscriberCap === 'number' ? data.subscriberCap : DEFAULT_SUBSCRIBER_CAP,
+    subscriberCap: null,
     couponCap: typeof data.couponCap === 'number' ? data.couponCap : MAX_COUPONS_PER_EVENT,
     tempSubscriberCapUntil:
       typeof data.tempSubscriberCapUntil === 'string' ? data.tempSubscriberCapUntil : null,
@@ -132,7 +132,8 @@ function toOrganizer(id: string, data: FirebaseFirestore.DocumentData): Organize
 
 /** イベントに実際に効く枠（契約枠が無ければ既定値）。 */
 export interface EffectiveCaps {
-  subscriberCap: number;
+  /** 購読者上限。null = 無制限 */
+  subscriberCap: number | null;
   couponCap: number;
 }
 
@@ -145,7 +146,7 @@ export function resolveEffectiveCaps(
   organizer: Pick<Organizer, 'subscriberCap' | 'couponCap'> | null,
 ): EffectiveCaps {
   return {
-    subscriberCap: organizer?.subscriberCap ?? DEFAULT_SUBSCRIBER_CAP,
+    subscriberCap: null,
     couponCap: organizer?.couponCap ?? MAX_COUPONS_PER_EVENT,
   };
 }
@@ -191,7 +192,7 @@ export async function listOrganizers(): Promise<Organizer[]> {
 export async function updateOrganizer(
   contractId: string,
   patch: {
-    subscriberCap?: number;
+    subscriberCap?: number | null;
     couponCap?: number;
     status?: OrganizerStatus;
     billingOptionEnabled?: boolean;
@@ -212,7 +213,7 @@ export interface CreateOrganizerData {
   phone: string;
   ownerUid: string;
   startDate: string;
-  subscriberCap?: number;
+  subscriberCap?: number | null;
   couponCap?: number;
   tempSubscriberCapUntil?: string | null;
   restoredSubscriberCap?: number | null;
@@ -278,13 +279,13 @@ export interface ProvisioningProfilePatch {
   companyName?: string;
   address?: string;
   phone?: string;
-  subscriberCap?: number;
+  subscriberCap?: number | null;
   couponCap?: number;
   /** 一時上げの期限。null は「一時上げなし」への明示的なクリア */
   tempSubscriberCapUntil?: string | null;
   /** 一時上げ後に戻る購読者枠。null は明示的なクリア */
   restoredSubscriberCap?: number | null;
-  /** 課金オプションの ON/OFF。送られた場合だけ反映する */
+  /** 店舗課金オプションの ON/OFF。送られた場合だけ反映する */
   billingOptionEnabled?: boolean;
   /** 広告オプションの ON/OFF。送られた場合だけ反映する */
   adsOptionEnabled?: boolean;

@@ -5,6 +5,20 @@
 75%超で赤、100%でお客さんは開けても転送できない。
 まず町おこしで作って確認し、その後 Push-taro シリーズ全てへ。
 
+石井さん決定（2026-12-29）:
+- 町おこしは月額 ¥39,800 で購読者無制限・配信無制限。
+  ¥78,000 の料金段階は廃止（システム側 lib/pricing.ts が正。
+  公開LPの文言修正は石井さん。5万人枠・¥78,000 表記が残っていれば指摘のみ）。
+- TC は契約単位でプール（プロジェクト3つまでで共有）。
+  基本枠は契約ごとに月1パック含む。
+- 100%時のお客さん文言は「ただいま混み合っています」。
+- 追加購入は ¥2,500/パック・月のサブスク（解約まで毎月続く）。
+  途中追加は価格だけ日割り、枠はその月も満額 +1,000,000 TC/パック。
+- リセットは請求サイクル基準。次回引き落とし日にリセットし、
+  基本1パック + 購入パックから開始する（繰り越しなし）。
+  例: 20日目に追加 → 価格は残り約1/3の日割り、枠は即 +1,000,000 TC。
+  次回引き落とし日にリセットして 2,000,000 TC から開始。
+
 ## 単位の数学
 
 - 1 TC = 原価 ¥0.001（¥1,000 ÷ 1,000,000 TC）
@@ -32,16 +46,27 @@
 
 ## 枠と購入
 
-- 基本枠: プロジェクトごとに月1パック含む想定（要確認）。
-  暦月（JST）でリセット。
+- 基本枠: 契約ごとに月1パック含む（3プロジェクトでプール）。
+  請求サイクル（次回引き落とし日）でリセット。請求日が未設定の
+  契約だけ、請求日が分かるまで暦月（JST）で暫定リセットする。
 - 追加: 1パック = 100万 TC / ¥2,500・月のサブスク。
-- 購入リンクは環境変数 `TC_PURCHASE_URL` で受け取る。
-  未設定の間、管理画面は「購入リンク未設定（要確認）」と出す。
-  Square リンクは作っていない。
-- 決済完了後の反映: 本家連携（HMAC署名）で
+- 購入API: `POST /api/events/{eventId}/transfer-credit/purchase`
+  （管理人本人）。Square Payments API で日割り分をその場で課金し、
+  Subscriptions API の price_override_money を
+  ¥39,800 + ¥2,500×購入パック数 に変更して次回から合算する。
+  枠は課金成功後に即時満額で反映する。
+  日割りが ¥100 未満のときは即時課金しない（Square 最低金額）。
+- Square 資格情報は環境変数のみ: `SQUARE_ACCESS_TOKEN`（必須）、
+  `SQUARE_API_BASE_URL`（任意）、`SQUARE_VERSION`（任意）。
+  未設定の間は購入APIが 503 で止まり枠は増えない。
+  実リンク・実キーは作っていない。
+- Square 顧客/保存カード/本体サブスク ID は契約 config に保存する
+  （本家契約との紐付け方法は要確認。STATIC 価格プランが前提）。
+- 決済完了後の反映（本家連携）: HMAC署名で
   `POST /api/events/{eventId}/transfer-credit`
-  に `{ "purchasedPacks": N, "subscriptionStatus": "active" }`
-  を送ると枠に反映される。解約時は 0 に戻す。
+  に `{ "purchasedPacks": N, "subscriptionStatus": "active",
+  "cycleStartDate": "YYYY-MM-DD", "nextBillingDate": "YYYY-MM-DD" }`
+  を送ると枠と請求サイクルに反映される。解約時は 0 に戻す。
 
 ## 止める範囲
 
@@ -49,22 +74,30 @@
   （public / クーポン / お知らせ / マイ系 / ログインボーナス /
   ガチャ / 登録 / チャット / レビュー等。分類は
   lib/transfer-credit.ts の CUSTOMER_ACTIONS）。
-  100%で 429 `transfer_credit_exhausted`。
+  100%で 429 `transfer_credit_exhausted`、文言「ただいま混み合っています」。
 - 止めない: 管理人・参加店・協賛・AI連携・課金の API、
   画面の殻（静的）と端末キャッシュ。
 - 台帳が読めないときは止めない（計測障害で画面を落とさない）。
 
 ## 台帳
 
-- `events/{eventId}/transferCredit/config`
-  { includedPacks, purchasedPacks, subscriptionStatus }
-- `events/{eventId}/transferCredit/{YYYY-MM}`
-  { usedTc, requests, bytes, byAction }
+- `organizers/{contractId}/transferCredit/config`
+  { includedPacks, purchasedPacks, subscriptionStatus,
+    cycleStartDate, nextBillingDate,
+    squareCustomerId, squareCardId, squareSubscriptionId }
+- `organizers/{contractId}/transferCredit/{サイクル開始日}`
+  { usedTc, requests, bytes, byAction, byProject }
+- 契約が引けないプロジェクトは `events/{eventId}/transferCredit`
+  配下の単独プール。旧・プロジェクト単位台帳（#108）の使用量は
+  プール移行で引き継がない（二重計上防止）。
 
 ## 要確認
 
-- 基本枠1パック含む想定でよいか（既存契約の扱い）。
-- TC はプロジェクト単位（契約単位でプールするか）。
-- 購入リンク（Square サブスク）の発行と、決済完了を
-  本家からどう送るか。
+- 契約ごとの請求日（cycleStartDate / nextBillingDate）を本家から
+  どう送るか。未設定の間は暦月暫定リセット。
+- Square 顧客/保存カード/本体サブスク ID の紐付け方法
+  （本体契約が STATIC 価格プランかも含む）。
+- `SQUARE_ACCESS_TOKEN` の設定（Secret Manager 等）と
+  本番での少額テスト（日割り即時課金＋次回合算の確認）。
+- 公開LPの 5万人枠・¥78,000 表記の修正（石井さん）。
 - 管理画面の文言（現在は日本語のみ。他言語は要確認）。

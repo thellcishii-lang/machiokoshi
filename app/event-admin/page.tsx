@@ -9,9 +9,8 @@
 // プロジェクトの中の操作（プッシュ・クーポン追加購入・特設サイト等）は
 // ダッシュボードと左サイドバーのプロジェクトメニューから入る。
 // 編集はカードの「プロジェクト編集」ボタンで選択してフォームへスクロール。
-// 公開（開催中にする）は編集フォームの状態変更から、プロジェクトの終了と
-// 削除は編集フォームからできる（削除は下書き・終了のみ。
-// 終了は POST /api/events/[eventId]/end、削除は DELETE /api/events/[eventId]）。
+// 公開（開催中にする）は編集フォームの状態変更から、削除は編集フォームから
+// できる（下書き・終了のみ。削除は DELETE /api/events/[eventId]）。
 // 契約まわりの導線として、一覧の上にプラン変更を置く
 // （本家の町おこし専用契約ページへのリンク）。
 // 将来の管理画面3分割（プッシュ＋消込／予約／クーポン管理）の土台として、
@@ -37,8 +36,6 @@ import {
   updatePassword,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
-import { AdminPasswordReset } from '@/components/AdminPasswordReset';
-import { useAdminRefresh } from '@/components/useAdminRefresh';
 import PasswordInput from '@/components/PasswordInput';
 import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
@@ -81,7 +78,7 @@ const emptyForm: EventForm = {
   name: '',
   defaultLocale: 'ja',
   admissionQrEnabled: false,
-  subscriberCap: '50000',
+  subscriberCap: '',
   backupRetentionDays: '30',
   status: 'draft',
 };
@@ -91,7 +88,7 @@ function toForm(event: EventConfig): EventForm {
     name: event.name,
     defaultLocale: event.defaultLocale,
     admissionQrEnabled: event.admissionQrEnabled,
-    subscriberCap: String(event.subscriberCap),
+    subscriberCap: event.subscriberCap === null ? '' : String(event.subscriberCap),
     backupRetentionDays: String(event.backupRetentionDays),
     status: event.status === 'live' ? 'live' : 'draft',
   };
@@ -211,17 +208,6 @@ const secondaryButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-const dangerButtonStyle: React.CSSProperties = {
-  padding: '7px 16px',
-  fontSize: 13,
-  fontWeight: 600,
-  borderRadius: 12,
-  border: '1px solid #fca5a5',
-  backgroundColor: '#ffffff',
-  color: '#b91c1c',
-  cursor: 'pointer',
-};
-
 const qrButtonStyle: React.CSSProperties = {
   ...cardActionOutlineStyle,
   cursor: 'pointer',
@@ -263,8 +249,6 @@ export default function EventAdminPage() {
   const [formBusy, setFormBusy] = useState<null | 'save' | 'draft' | 'live'>(null);
   // 編集フォームの削除ボタンの処理中状態。
   const [cardBusy, setCardBusy] = useState<{ id: string; action: 'delete' } | null>(null);
-  // 編集フォームのプロジェクト終了ボタンの処理中状態。
-  const [ending, setEnding] = useState(false);
   // 初回パスワード変更ゲートの状態（unknown の間は管理画面を出さない）。
   const [passwordGate, setPasswordGate] = useState<'unknown' | 'required' | 'clear'>('unknown');
   // 世界観の名前（申込時の希望名）。新規作成フォームのプロジェクト名の初期値に使う。
@@ -347,11 +331,6 @@ export default function EventAdminPage() {
   useEffect(() => {
     if (user && passwordGate === 'clear') void loadEvents();
   }, [user, passwordGate, loadEvents]);
-
-  // 開いたまま端末で登録テストをしても、戻った時点で購読者数を最新にする。
-  useAdminRefresh(() => {
-    if (user && passwordGate === 'clear') void loadEvents();
-  });
 
   // 編集フォーム（#event-form）までスクロールする。カードの
   // 「プロジェクト編集」ボタンと ?edit= ディープリンクで共用する。
@@ -473,29 +452,6 @@ export default function EventAdminPage() {
     }
   };
 
-  // 開催中プロジェクトの終了（編集フォームの「プロジェクトの管理」から）。
-  // 確認ダイアログを挟み、成功したら一覧の状態を終了に更新する
-  // （終了後は削除ボタンが出て、状態の変更はできなくなる）。
-  const handleEndProject = async (event: EventConfig) => {
-    if (!window.confirm(adminText(locale, 'confirmEndProject'))) return;
-    setEnding(true);
-    setMessage('');
-    try {
-      const data = await callApi(`/api/events/${event.id}/end`, { method: 'POST' });
-      const status =
-        typeof data.event?.status === 'string' ? data.event.status : 'ended';
-      setEvents((prev) =>
-        prev.map((e) => (e.id === event.id ? { ...e, status } : e)),
-      );
-      setForm((prev) => ({ ...prev, status: 'draft' }));
-      setMessage(adminText(locale, 'projectEndDone'));
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : adminText(locale, 'projectEndFailed'));
-    } finally {
-      setEnding(false);
-    }
-  };
-
   // 下書き・終了プロジェクトの削除（編集フォームのボタンから）。
   // 確認ダイアログ（プロジェクト名＋復元不可の明示）を挟み、成功したら
   // 一覧から取り除いてフォームを新規作成の状態に戻す。
@@ -541,7 +497,6 @@ export default function EventAdminPage() {
             </span>
           </button>
           {message && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{message}</p>}
-          <AdminPasswordReset locale={locale} email={email} />
         </section>
       </main>
     );
@@ -608,13 +563,7 @@ export default function EventAdminPage() {
       email={user.email}
       onLogout={() => void signOut(auth)}
       languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
-      nav={
-        <AdminNav
-          current="設定"
-          locale={locale}
-          aiEvents={events.map((e) => ({ id: e.id, name: e.name }))}
-        />
-      }
+      nav={<AdminNav current="設定" locale={locale} />}
     >
       <h1 style={adminPageTitleStyle}>{adminText(locale, 'adminTitle')}</h1>
 
@@ -761,8 +710,9 @@ export default function EventAdminPage() {
                   </div>
                   <div style={{ fontSize: 13, color: '#475569', marginTop: 6 }}>
                     <span style={{ fontWeight: 600 }}>{adminText(locale, 'subscriberCapLabel')}</span>{' '}
-                    {Number(event.subscriberCap).toLocaleString('ja-JP')}
-                    {adminText(locale, 'peopleSuffix')}
+                    {event.subscriberCap === null
+                      ? adminText(locale, 'unlimitedLabel')
+                      : `${Number(event.subscriberCap).toLocaleString('ja-JP')}${adminText(locale, 'peopleSuffix')}`}
                   </div>
                   {typeof event.subscriberCount === 'number' &&
                     (() => {
@@ -912,9 +862,7 @@ export default function EventAdminPage() {
         <div style={{ marginBottom: 12 }}>
           <span style={{ fontSize: 13, fontWeight: 600 }}>{adminText(locale, 'subscriberCapLabel')}</span>
           <div style={{ fontSize: 14, marginTop: 4 }}>
-            {selected ? Number(form.subscriberCap).toLocaleString('ja-JP') : '50,000'}
-            {!selected && adminText(locale, 'capDefaultNote')}
-            {adminText(locale, 'peopleSuffix')}
+            {adminText(locale, 'unlimitedLabel')}
             <span style={{ fontSize: 12, color: '#64748b', marginLeft: 8 }}>
               {adminText(locale, 'subscriberCapNote')}
             </span>
@@ -992,41 +940,6 @@ export default function EventAdminPage() {
                 {adminText(locale, 'createLiveButton')}
               </span>
             </button>
-          </div>
-        )}
-        {selected && (selected.status === 'live' || selected.status === 'ended') && (
-          <div
-            style={{
-              marginTop: 24,
-              paddingTop: 20,
-              borderTop: `1px solid ${ADMIN_CARD_BORDER}`,
-            }}
-          >
-            <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 10px' }}>
-              {adminText(locale, 'projectManageTitle')}
-            </h3>
-            {selected.status === 'live' ? (
-              <>
-                <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
-                  {adminText(locale, 'projectEndNote')}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleEndProject(selected)}
-                  disabled={ending}
-                  style={{ ...dangerButtonStyle, marginTop: 14 }}
-                >
-                  <span style={adminButtonContentStyle}>
-                    {ending && <ButtonSpinner />}
-                    {adminText(locale, 'projectEndButton')}
-                  </span>
-                </button>
-              </>
-            ) : (
-              <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
-                {adminText(locale, 'projectEndedNote')}
-              </p>
-            )}
           </div>
         )}
         {message && <p style={adminFeedbackStyle}>{message}</p>}

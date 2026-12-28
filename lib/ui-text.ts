@@ -4658,10 +4658,16 @@ export const ADMIN_TEXT = {
     ko: '켜면 방문객이 주최 측 시스템에서 발급된 입장용 QR(사전 등록, 티켓 등)을 스캔해 이 화면에 저장하고 입장 시 제시할 수 있습니다.',
   },
   subscriberCapLabel: {
-    ja: '購読者上限（契約枠）',
-    en: 'Subscriber cap (contract)',
-    zh: '订阅者上限（合同额度）',
-    ko: '구독자 상한(계약 한도)',
+    ja: '購読者上限',
+    en: 'Subscriber cap',
+    zh: '订阅者上限',
+    ko: '구독자 상한',
+  },
+  unlimitedLabel: {
+    ja: '無制限',
+    en: 'Unlimited',
+    zh: '无限制',
+    ko: '무제한',
   },
   currentSubscribersLabel: {
     ja: '現在の購読者数',
@@ -4682,10 +4688,10 @@ export const ADMIN_TEXT = {
     ko: '(기본값)',
   },
   subscriberCapNote: {
-    ja: '※料金プランに連動するため、変更は運営側で行います',
-    en: '* Linked to the pricing plan; changes are made by the operator.',
-    zh: '※与收费方案关联，变更由运营方进行',
-    ko: '※요금 플랜과 연동되므로 변경은 운영 측에서 합니다',
+    ja: '※購読者・配信とも無制限です（転送量はTCで数えます）',
+    en: '* Subscribers and delivery are unlimited (transfer is metered in TC).',
+    zh: '※订阅者与推送均无限制（传输量以 TC 计算）',
+    ko: '※구독자와 발송 모두 무제한입니다(전송량은 TC로 계산)',
   },
   backupDaysLabel: {
     ja: 'レポートのバックアップ保持日数（運営用）',

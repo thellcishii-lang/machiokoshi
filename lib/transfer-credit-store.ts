@@ -1,16 +1,21 @@
 // lib/transfer-credit-store.ts
-// TC 台帳（Firestore）と計測の集約。
-//
-// データ配置（プロジェクト配下で完結）:
-// - events/{eventId}/transferCredit/config
-//     { includedPacks, purchasedPacks, subscriptionStatus }
-// - events/{eventId}/transferCredit/{YYYY-MM}
-//     { usedTc, requests, bytes, byAction: { [action]: tc } }
-//
-// 低転送の要: 計測のたびに Firestore へ書くと、その書き込み自体が
-// 原価と競合になる。インスタンス内で集約し、5,000 TC たまるか
-// 30秒たったらまとめて1回書く。残高確認も15秒キャッシュする。
-// 100%判定は最大で集約分だけ遅れる（枠の性質上許容する）。
+// TC 台帳（Firestore）と計測の集約。石井さん決定（2026-12-29）:
+// - TC は契約単位でプール（プロジェクト3つまでで共有）。基本枠は契約ごとに月1パック。
+// - リセットは請求サイクル基準。次回引き落とし日にリセットし、
+//   基本1パック + 購入パックから開始（繰り越しなし）。
+//   例: 20日目に追加 → 価格は日割りでも枠は即 +1,000,000 TC、
+//   次回引き落とし日にリセットして 2,000,000 TC から開始。
+// - 100%時のお客さん文言は「ただいま混み合っています」。
+// データ配置:
+// - organizers/{contractId}/transferCredit/config
+//     { includedPacks, purchasedPacks, subscriptionStatus, cycleStartDate,
+//       nextBillingDate, squareCustomerId, squareCardId, squareSubscriptionId }
+// - organizers/{contractId}/transferCredit/{periodKey}
+//     periodKey = サイクル開始日（請求日未設定の契約だけ暫定で暦月）
+//     { usedTc, requests, bytes, byAction, byProject }
+// - 契約が引けないプロジェクトは events/{eventId}/transferCredit の単独プール。
+// - 旧・プロジェクト単位台帳（#108）の使用量は引き継がない（二重計上防止）。
+// 計測は集約する（5,000 TC か30秒で1回書く。残高確認は15秒キャッシュ）。
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { db } from './firebase-admin';
@@ -18,30 +23,71 @@ import {
   buildTransferCreditStatus,
   tcForBytes,
   tcForRequest,
-  tcMonthKey,
+  tcPeriodFor,
+  TC_CUSTOMER_BLOCKED_MESSAGE,
+  type TcBillingCycle,
   type TransferCreditStatus,
 } from './transfer-credit';
 
 const FLUSH_THRESHOLD_TC = 5_000;
 const FLUSH_INTERVAL_MS = 30_000;
 const STATUS_CACHE_MS = 15_000;
+const POOL_CACHE_MS = 60_000;
 
 interface Pending {
   tc: number;
   requests: number;
   bytes: number;
   byAction: Record<string, number>;
+  byProject: Record<string, number>;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-const pendingByEvent = new Map<string, Pending>();
-const statusCache = new Map<string, { at: number; status: TransferCreditStatus }>();
-
-function configRef(eventId: string) {
-  return db.collection('events').doc(eventId).collection('transferCredit').doc('config');
+interface PoolRef {
+  poolId: string;
+  scope: 'contract' | 'project';
+  configRef: FirebaseFirestore.DocumentReference;
+  usageRef: (periodKey: string) => FirebaseFirestore.DocumentReference;
 }
-function usageRef(eventId: string, month: string) {
-  return db.collection('events').doc(eventId).collection('transferCredit').doc(month);
+
+const pendingByPool = new Map<string, Pending>();
+const statusCache = new Map<string, { at: number; status: TransferCreditStatus }>();
+const poolCache = new Map<string, { at: number; pool: PoolRef }>();
+
+function poolRefs(poolId: string, scope: 'contract' | 'project'): PoolRef {
+  const base =
+    scope === 'contract'
+      ? db.collection('organizers').doc(poolId).collection('transferCredit')
+      : db.collection('events').doc(poolId).collection('transferCredit');
+  return {
+    poolId,
+    scope,
+    configRef: base.doc('config'),
+    usageRef: (periodKey: string) => base.doc(periodKey),
+  };
+}
+
+/** プロジェクト → TC プール（契約）を解決する。引けなければ単独プール。 */
+export async function resolveTransferCreditPool(eventId: string): Promise<PoolRef> {
+  const hit = poolCache.get(eventId);
+  if (hit && Date.now() - hit.at < POOL_CACHE_MS) return hit.pool;
+  let pool = poolRefs(eventId, 'project');
+  try {
+    const eventSnap = await db.collection('events').doc(eventId).get();
+    const ownerUid = eventSnap.exists ? eventSnap.data()?.ownerUid : null;
+    if (typeof ownerUid === 'string' && ownerUid) {
+      const organizerSnap = await db
+        .collection('organizers')
+        .where('ownerUid', '==', ownerUid)
+        .limit(1)
+        .get();
+      if (!organizerSnap.empty) pool = poolRefs(organizerSnap.docs[0].id, 'contract');
+    }
+  } catch (error) {
+    console.error('[transfer-credit] pool resolve failed', error);
+  }
+  poolCache.set(eventId, { at: Date.now(), pool });
+  return pool;
 }
 
 function packs(value: unknown, fallback: number): number {
@@ -50,37 +96,77 @@ function packs(value: unknown, fallback: number): number {
     : fallback;
 }
 
+export interface TransferCreditConfig {
+  includedPacks: number;
+  purchasedPacks: number;
+  subscriptionStatus: string | null;
+  cycle: Partial<TcBillingCycle>;
+  squareCustomerId: string | null;
+  squareCardId: string | null;
+  squareSubscriptionId: string | null;
+}
+
+async function readConfig(pool: PoolRef): Promise<TransferCreditConfig> {
+  const snap = await pool.configRef.get();
+  const data = snap.exists ? snap.data()! : {};
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  return {
+    includedPacks: packs(data.includedPacks, 1),
+    purchasedPacks: packs(data.purchasedPacks, 0),
+    subscriptionStatus: str(data.subscriptionStatus),
+    cycle: {
+      cycleStartDate: str(data.cycleStartDate) ?? undefined,
+      nextBillingDate: str(data.nextBillingDate) ?? undefined,
+    },
+    squareCustomerId: str(data.squareCustomerId),
+    squareCardId: str(data.squareCardId),
+    squareSubscriptionId: str(data.squareSubscriptionId),
+  };
+}
+
 export async function getTransferCreditStatus(
   eventId: string,
   now: Date = new Date(),
 ): Promise<TransferCreditStatus> {
-  const month = tcMonthKey(now);
-  const [configSnap, usageSnap] = await Promise.all([
-    configRef(eventId).get(),
-    usageRef(eventId, month).get(),
-  ]);
-  const config = configSnap.exists ? configSnap.data()! : {};
+  const pool = await resolveTransferCreditPool(eventId);
+  const config = await readConfig(pool);
+  const period = tcPeriodFor(config.cycle, now);
+  if (period.rolledCycle) {
+    await pool.configRef.set(
+      { ...period.rolledCycle, updatedAt: FieldValue.serverTimestamp() },
+      { merge: true },
+    );
+  }
+  const usageSnap = await pool.usageRef(period.periodKey).get();
   const usage = usageSnap.exists ? usageSnap.data()! : {};
-  const pending = pendingByEvent.get(eventId)?.tc ?? 0;
+  const pending = pendingByPool.get(pool.poolId)?.tc ?? 0;
   return buildTransferCreditStatus({
-    month,
+    month: period.periodKey,
     usedTc: packs(usage.usedTc, 0) + pending,
-    includedPacks: packs(config.includedPacks, 1),
-    purchasedPacks: packs(config.purchasedPacks, 0),
+    includedPacks: config.includedPacks,
+    purchasedPacks: config.purchasedPacks,
+    periodStart: period.periodStart,
+    periodEnd: period.periodEnd,
+    resetType: period.resetType,
+    scope: pool.scope,
   });
 }
 
 async function cachedStatus(eventId: string): Promise<TransferCreditStatus> {
   const hit = statusCache.get(eventId);
   if (hit && Date.now() - hit.at < STATUS_CACHE_MS) {
-    // 集約中の分はキャッシュ値に足して判定する
-    const pending = pendingByEvent.get(eventId)?.tc ?? 0;
+    const pool = await resolveTransferCreditPool(eventId);
+    const pending = pendingByPool.get(pool.poolId)?.tc ?? 0;
     if (pending === 0) return hit.status;
     return buildTransferCreditStatus({
       month: hit.status.month,
       usedTc: hit.status.usedTc + pending,
       includedPacks: hit.status.includedPacks,
       purchasedPacks: hit.status.purchasedPacks,
+      periodStart: hit.status.periodStart,
+      periodEnd: hit.status.periodEnd,
+      resetType: hit.status.resetType,
+      scope: hit.status.scope,
     });
   }
   const status = await getTransferCreditStatus(eventId);
@@ -88,20 +174,14 @@ async function cachedStatus(eventId: string): Promise<TransferCreditStatus> {
   return status;
 }
 
-/**
- * 100%に達していたら 429 を返す（お客さんは画面を開けても
- * データ転送はできない）。台帳が読めないときは止めない
- * （計測障害でお客さん画面を落とさない）。
- */
-export async function transferCreditBlock(
-  eventId: string,
-): Promise<NextResponse | null> {
+/** 100%で 429（文言「ただいま混み合っています」）。台帳障害時は止めない。 */
+export async function transferCreditBlock(eventId: string): Promise<NextResponse | null> {
   try {
     const status = await cachedStatus(eventId);
     if (!status.blocked) return null;
     return NextResponse.json(
       {
-        error: '転送クレジットの上限に達しています',
+        error: TC_CUSTOMER_BLOCKED_MESSAGE,
         code: 'transfer_credit_exhausted',
         transferCredit: status,
       },
@@ -113,34 +193,43 @@ export async function transferCreditBlock(
   }
 }
 
-async function flush(eventId: string): Promise<void> {
-  const pending = pendingByEvent.get(eventId);
+async function flush(poolId: string, eventIdForPool: string): Promise<void> {
+  const pending = pendingByPool.get(poolId);
   if (!pending || pending.tc <= 0) return;
-  const snapshot = { ...pending, byAction: { ...pending.byAction } };
-  pendingByEvent.delete(eventId);
+  const snapshot = {
+    ...pending,
+    byAction: { ...pending.byAction },
+    byProject: { ...pending.byProject },
+  };
+  pendingByPool.delete(poolId);
   if (snapshot.timer) clearTimeout(snapshot.timer);
-  const byAction: Record<string, unknown> = {};
-  for (const [action, tc] of Object.entries(snapshot.byAction)) {
-    byAction[action] = FieldValue.increment(tc);
-  }
+  const increments = (record: Record<string, number>) => {
+    const out: Record<string, unknown> = {};
+    for (const [key, tc] of Object.entries(record)) out[key] = FieldValue.increment(tc);
+    return out;
+  };
   try {
-    await usageRef(eventId, tcMonthKey()).set(
+    const pool = await resolveTransferCreditPool(eventIdForPool);
+    const config = await readConfig(pool);
+    const period = tcPeriodFor(config.cycle);
+    await pool.usageRef(period.periodKey).set(
       {
         usedTc: FieldValue.increment(snapshot.tc),
         requests: FieldValue.increment(snapshot.requests),
         bytes: FieldValue.increment(snapshot.bytes),
-        byAction,
+        byAction: increments(snapshot.byAction),
+        byProject: increments(snapshot.byProject),
         updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true },
     );
-    statusCache.delete(eventId);
+    statusCache.clear();
   } catch (error) {
     console.error('[transfer-credit] flush failed', error);
   }
 }
 
-/** TC 消費を集約する（書き込みはまとめて行う）。 */
+/** TC 消費を契約プールへ集約する（書き込みはまとめて行う）。 */
 export function recordTransferCredit(
   eventId: string,
   action: string,
@@ -148,29 +237,34 @@ export function recordTransferCredit(
   bytes = 0,
 ): void {
   if (tc <= 0) return;
-  let pending = pendingByEvent.get(eventId);
-  if (!pending) {
-    pending = { tc: 0, requests: 0, bytes: 0, byAction: {}, timer: null };
-    pendingByEvent.set(eventId, pending);
-  }
-  pending.tc += tc;
-  pending.requests += 1;
-  pending.bytes += bytes;
-  pending.byAction[action] = (pending.byAction[action] ?? 0) + tc;
-  if (pending.tc >= FLUSH_THRESHOLD_TC) {
-    void flush(eventId);
-    return;
-  }
-  if (!pending.timer) {
-    pending.timer = setTimeout(() => void flush(eventId), FLUSH_INTERVAL_MS);
-    pending.timer.unref?.();
-  }
+  void (async () => {
+    try {
+    const pool = await resolveTransferCreditPool(eventId);
+    let pending = pendingByPool.get(pool.poolId);
+    if (!pending) {
+      pending = { tc: 0, requests: 0, bytes: 0, byAction: {}, byProject: {}, timer: null };
+      pendingByPool.set(pool.poolId, pending);
+    }
+    pending.tc += tc;
+    pending.requests += 1;
+    pending.bytes += bytes;
+    pending.byAction[action] = (pending.byAction[action] ?? 0) + tc;
+    pending.byProject[eventId] = (pending.byProject[eventId] ?? 0) + tc;
+    if (pending.tc >= FLUSH_THRESHOLD_TC) {
+      void flush(pool.poolId, eventId);
+      return;
+    }
+    if (!pending.timer) {
+      pending.timer = setTimeout(() => void flush(pool.poolId, eventId), FLUSH_INTERVAL_MS);
+      pending.timer.unref?.();
+    }
+    } catch (error) {
+      console.error('[transfer-credit] record failed', error);
+    }
+  })();
 }
 
-/**
- * 実レスポンスのバイト数で計測する（公開 API 用）。
- * レスポンス自体はそのまま返し、計測は集約側に寄せる。
- */
+/** 実レスポンスのバイト数で計測する（公開 API 用）。 */
 export async function meterTransferCreditResponse(
   eventId: string,
   action: string,
@@ -186,29 +280,50 @@ export async function meterTransferCreditResponse(
 }
 
 /**
- * 購入パック数の反映（決済完了後の本家連携／運営操作用）。
- * purchasedPacks は絶対値。サブスク解約時は 0 に戻す想定。
+ * 購入パック数と請求サイクルの反映（本家連携／購入API用）。
+ * purchasedPacks は絶対値。枠は即時満額で効く（日割りは価格だけ）。
  */
 export async function setPurchasedPacks(
   eventId: string,
   purchasedPacks: number,
   subscriptionStatus: string | null = null,
+  extra: {
+    cycle?: Partial<TcBillingCycle>;
+    squareCustomerId?: string | null;
+    squareCardId?: string | null;
+    squareSubscriptionId?: string | null;
+  } = {},
 ): Promise<TransferCreditStatus> {
-  await configRef(eventId).set(
+  const pool = await resolveTransferCreditPool(eventId);
+  await pool.configRef.set(
     {
       purchasedPacks: Math.max(0, Math.floor(purchasedPacks)),
       subscriptionStatus,
+      ...(extra.cycle?.cycleStartDate ? { cycleStartDate: extra.cycle.cycleStartDate } : {}),
+      ...(extra.cycle?.nextBillingDate ? { nextBillingDate: extra.cycle.nextBillingDate } : {}),
+      ...(extra.squareCustomerId !== undefined ? { squareCustomerId: extra.squareCustomerId } : {}),
+      ...(extra.squareCardId !== undefined ? { squareCardId: extra.squareCardId } : {}),
+      ...(extra.squareSubscriptionId !== undefined
+        ? { squareSubscriptionId: extra.squareSubscriptionId }
+        : {}),
       updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true },
   );
-  statusCache.delete(eventId);
+  statusCache.clear();
   return getTransferCreditStatus(eventId);
+}
+
+/** 現在の購入パック数と Square 紐付け（購入API用）。 */
+export async function getTransferCreditConfig(
+  eventId: string,
+): Promise<TransferCreditConfig> {
+  const pool = await resolveTransferCreditPool(eventId);
+  return readConfig(pool);
 }
 
 /** 購入導線 URL（未設定なら null。Square リンクは作らず設定待ち）。 */
 export function transferCreditPurchaseUrl(): string | null {
-  const url =
-    process.env.TC_PURCHASE_URL ?? process.env.NEXT_PUBLIC_TC_PURCHASE_URL ?? '';
+  const url = process.env.TC_PURCHASE_URL ?? process.env.NEXT_PUBLIC_TC_PURCHASE_URL ?? '';
   return url.startsWith('https://') ? url : null;
 }
