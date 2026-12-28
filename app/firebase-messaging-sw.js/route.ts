@@ -117,6 +117,50 @@ messaging.onBackgroundMessage(async (payload) => {
   }
 });
 
+// 💾 低転送キャッシュ（TC）: 公開データは端末に置き、6時間は
+// ネットワークに出ない。TC上限で転送が止まってもキャッシュで開く。
+// 対象は認証なしの公開 GET だけ（個人データはキャッシュしない）。
+const TC_CACHE = 'tc-public-v1';
+const TC_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const TC_PUBLIC_PATH = /^\/api\/events\/[^/]+\/(public|coupons\/public|shops\/public|ads\/public|advertisers\/public|info-pdfs\/public)$/;
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (
+    event.request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    !TC_PUBLIC_PATH.test(url.pathname) ||
+    url.searchParams.has('preview')
+  ) {
+    return;
+  }
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(TC_CACHE);
+      const cached = await cache.match(event.request);
+      if (cached) {
+        const at = Number(cached.headers.get('x-tc-cached-at') || 0);
+        if (Date.now() - at < TC_CACHE_TTL_MS) return cached;
+      }
+      try {
+        const res = await fetch(event.request);
+        if (res.ok) {
+          const headers = new Headers(res.headers);
+          headers.set('x-tc-cached-at', String(Date.now()));
+          const body = await res.clone().arrayBuffer();
+          await cache.put(
+            event.request,
+            new Response(body, { status: res.status, headers }),
+          );
+        }
+        return res;
+      } catch (err) {
+        if (cached) return cached;
+        throw err;
+      }
+    })(),
+  );
+});
+
 // 📱 通知タップ時の画面遷移処理
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
