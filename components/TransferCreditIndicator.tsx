@@ -63,7 +63,7 @@ export function TransferCreditIndicator({
         }}
       >
         <span style={{ fontWeight: 600 }}>
-          転送クレジット（TC）
+          転送クレジット
           {status.blocked && (
             <span style={{ color: '#DC2626', fontWeight: 800 }}>
               {' '}— 上限到達・お客さんへの転送停止中
@@ -72,7 +72,7 @@ export function TransferCreditIndicator({
         </span>
         <span>
           {status.usedTc.toLocaleString('ja-JP')} /{' '}
-          {status.allowanceTc.toLocaleString('ja-JP')} TC（{status.percent}%）
+          {status.allowanceTc.toLocaleString('ja-JP')} 転送クレジット（{status.percent}%）
         </span>
       </div>
       <div
@@ -107,7 +107,7 @@ export function TransferCreditIndicator({
       >
         <span>
           基本{status.includedPacks}パック＋購入{status.purchasedPacks}パック
-          （1パック = {status.tcPerPack.toLocaleString('ja-JP')} TC / ¥
+          （1パック = {status.tcPerPack.toLocaleString('ja-JP')} 転送クレジット / ¥
           {status.priceYenPerPack.toLocaleString('ja-JP')}・月
           {status.scope === 'contract'
             ? `、${status.pooledProjectLimit}プロジェクトで共有`
@@ -121,11 +121,38 @@ export function TransferCreditIndicator({
             rel="noreferrer"
             style={{ fontWeight: 700, color: '#8B5E34' }}
           >
-            TCを追加購入（途中は日割り・枠は即時満額）→
+            転送クレジットを追加購入（途中は日割り・枠は即時満額）→
           </a>
         ) : (
           <span>購入リンク未設定（要確認）</span>
         )}
+      </div>
+      <div
+        style={{
+          marginTop: 10,
+          padding: '10px 12px',
+          borderRadius: 10,
+          backgroundColor: '#FFFBF2',
+          border: '1px solid #F3E8D2',
+          fontSize: 12.5,
+          lineHeight: 1.7,
+          color: '#64748b',
+        }}
+      >
+        <div style={{ fontWeight: 700, color: '#475569' }}>
+          転送クレジットとは
+        </div>
+        <div>
+          お客さんが画面を操作するたび、データの転送料金が少しずつ発生します。
+          これを想定される最大まで月額に含めると、基本月額が高くなってしまいます。
+          そのため基本月額はできるだけ低くし、実際に使う分だけ
+          転送クレジットを追加できる形にしています。
+        </div>
+        <div>
+          目安として、1,000人が1日で全員クーポンを取得しても、
+          消費は約2,000転送クレジット（基本枠100万の0.2%）です。
+          表示する内容や画像の量によって変わります。
+        </div>
       </div>
     </div>
   );
