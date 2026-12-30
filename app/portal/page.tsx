@@ -12,7 +12,7 @@ import {
   signInAnonymously,
   type User,
 } from 'firebase/auth';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { ref, uploadBytes } from 'firebase/storage';
 import { auth, storage } from '@/lib/firebase-client';
 import { SUPPORTED_LOCALES, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
@@ -155,10 +155,10 @@ export default function PortalPage() {
     try {
       const ext = file.name.split('.').pop()?.toLowerCase() ?? 'jpg';
       const path = `portalIcons/${user.uid}/icon-${Date.now()}.${ext}`;
-      const snap = await uploadBytes(ref(storage, path), file, {
+      await uploadBytes(ref(storage, path), file, {
         contentType: file.type || 'image/jpeg',
       });
-      setIconUrl(await getDownloadURL(snap.ref));
+      setIconUrl(`${window.location.origin}/api/portal/media/${path}`);
     } catch {
       setFormError(uiText(locale, 'portalLoadError'));
     }

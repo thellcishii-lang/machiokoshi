@@ -93,6 +93,16 @@ describe('transfer-credit', () => {
         'e1',
       ),
     ).toBe('https://storage.googleapis.com/b/events/other/a.png');
+    // getDownloadURL のトークン付き旧 URL も media 経由へ寄せる
+    expect(
+      rewriteStorageUrl(
+        'https://firebasestorage.googleapis.com/v0/b/b/o/organizers%2Fu1%2Fevents%2Fe1%2Finfo-pdfs%2Fa.pdf?alt=media&token=xxx',
+        'https://example.app',
+        'e1',
+      ),
+    ).toBe(
+      'https://example.app/api/events/e1/media/organizers/u1/events/e1/info-pdfs/a.pdf',
+    );
   });
 
   it('100%時のお客さん文言', () => {

@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getStorage } from 'firebase-admin/storage';
+import { resolvePublicOrigin } from '@/lib/app-origin';
 import { db } from '@/lib/firebase-admin';
 import { requireExhibitorAiKey } from '@/lib/event-auth';
 import { aiUploadStoragePath, validateAiUploadPhoto } from '@/lib/event-review';
@@ -65,10 +66,9 @@ export async function POST(request: Request) {
     const storedFile = bucket.file(storagePath);
     const buffer = Buffer.from(await file.arrayBuffer());
     await storedFile.save(buffer, {
-      metadata: { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' },
+      metadata: { contentType: file.type, cacheControl: 'private, max-age=86400, immutable' },
     });
-    await storedFile.makePublic();
-    const url = `https://storage.googleapis.com/${bucket.name}/${storagePath}`;
+    const url = `${resolvePublicOrigin(request)}/api/events/${eventId}/media/${storagePath}`;
     const summary = `画像をアップロードしました。この URL を、設定したい項目（店舗プロフィールの coverImageUrl・photoUrls、広告主ページの imageUrl、広告の下書きの imageUrl など）にそのまま設定してください。`;
     await recordAiEditLog(db, eventId, {
       keyId: guard.keyId,

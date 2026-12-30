@@ -4,6 +4,7 @@
 // 本人が決めた名前とアイコンでホーム画面に追加できるようにする。
 // Cookie が無い・プロフィールが無い場合は汎用の内容を返す。
 import { getPortalProfile } from '@/lib/portal';
+import { rewritePortalIconUrl } from '@/lib/transfer-credit';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
   const profile = memberId ? await getPortalProfile(memberId) : null;
   const name = profile?.name || 'Push-taro ポータル';
   const icons = profile?.iconUrl
-    ? [{ src: profile.iconUrl, sizes: '512x512', purpose: 'any' }]
+    ? [{ src: rewritePortalIconUrl(profile.iconUrl, new URL(request.url).origin), sizes: '512x512', purpose: 'any' }]
     : [
         { src: '/icon-192x192.png', sizes: '192x192', type: 'image/png' },
         { src: '/icon-512x512.png', sizes: '512x512', type: 'image/png' },

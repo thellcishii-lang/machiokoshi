@@ -59,9 +59,11 @@ describe('POST /api/events/[eventId]/site-image', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.kind).toBe('hero');
+    // Storage は非公開。返却 URL は計測付き media 経由
     expect(body.url).toContain(
-      `https://storage.googleapis.com/test-bucket/events/${EVENT_ID}/site-images/`,
+      `/api/events/${EVENT_ID}/media/events/${EVENT_ID}/site-images/`,
     );
+    expect(mocks.fileMakePublic).not.toHaveBeenCalled();
   });
 
   it('kind=icon を受け付ける', async () => {

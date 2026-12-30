@@ -5,21 +5,21 @@ service firebase.storage {
     // アップロード先パスには主催者の uid が入る（organizers/{uid}/events/...）。
     // ルールはパス内の uid とログイン uid の一致だけで書き込みを判定する。
     // Firestore 参照（get）はこのプロジェクトで機能しなかったため使わない。
-    // 読み取りはどちらも公開（登録前の来場者もカードから開く）。
+    // 読み取りは全て非公開。表示は計測付き media 経由（Admin SDK）だけ。
     // 削除はサーバー（Admin SDK）経由のみ。クライアントからの delete は許可しない。
     match /organizers/{uid}/events/{eventId}/info-pdfs/{fileName} {
-      allow read: if true;
+      allow read: if false;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
         && fileName.matches('.*\\.pdf')
         && request.resource.contentType == 'application/pdf'
         && request.resource.size <= 10 * 1024 * 1024;
     }
-    // 配信の宣伝ファイル（PDF / 画像）: お知らせから開くので読み取りは公開。
+    // 配信の宣伝ファイル（PDF / 画像）: お知らせから開くので読み取りは非公開（media 経由のみ）。
     // 書き込みはパス内の uid 本人だけ。種別は拡張子と Content-Type の
     // 両方で縛り、容量は 10MB まで。
     match /organizers/{uid}/events/{eventId}/campaign-files/{fileName} {
-      allow read: if true;
+      allow read: if false;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
         && request.resource.size <= 10 * 1024 * 1024
@@ -33,64 +33,49 @@ service firebase.storage {
     // レビュー写真（events/{eventId}/review-photos/{memberId}/...）:
     // アップロードは API 経由で Admin SDK が行うため、クライアントからの
     // 書き込みは許可しない。特設サイトや店舗ページで表示するため、
-    // 読み取りは公開する。
+    // 読み取りは非公開（media 経由のみ）。
     match /events/{eventId}/review-photos/{memberId}/{fileName} {
-      allow read: if true;
+      allow read: if false;
     }
     // 店舗写真（events/{eventId}/shop-photos/{exhibitorId}/...）:
     // レビュー写真と同じ扱い。アップロードは API 経由で Admin SDK が
     // 行うため、クライアントからの書き込みは許可しない。特設サイトや
-    // アプリの店舗表示で使うため、読み取りは公開する。
+    // アプリの店舗表示で使うため、読み取りは非公開（media 経由のみ）。
     match /events/{eventId}/shop-photos/{exhibitorId}/{fileName} {
-      allow read: if true;
+      allow read: if false;
     }
     // チャットの画像メッセージ（events/{eventId}/chat-images/...）:
     // アップロードは API 経由で Admin SDK が行うため、クライアント
     // からの書き込みは許可しない。チャット画面で表示するため、
-    // 読み取りは公開する。
+    // 読み取りは非公開（media 経由のみ）。
     match /events/{eventId}/chat-images/{fileName} {
-      allow read: if true;
+      allow read: if false;
     }
     // 特設サイトのヒーロー画像（events/{eventId}/site-images/...）:
     // 店舗写真と同じ扱い。アップロードは API 経由で Admin SDK が
     // 行うため、クライアントからの書き込みは許可しない。
-    // 本家の特設サイトで表示するため、読み取りは公開する。
+    // 本家の特設サイトで表示するため、読み取りは非公開（media 経由のみ）。
     match /events/{eventId}/site-images/{fileName} {
-      allow read: if true;
+      allow read: if false;
     }
     // 投稿写真（events/{eventId}/social-photos/...）:
     // Instagram 投稿キュー用の写真。アップロードは API 経由で
     // Admin SDK が行うため、クライアントからの書き込みは許可しない。
-    // 管理人の Muse が投稿に使うため、読み取りは公開する。
+    // 管理人の Muse が投稿に使うため、読み取りは非公開（media 経由のみ）。
     match /events/{eventId}/social-photos/{fileName} {
-      allow read: if true;
+      allow read: if false;
     }
-    // クーポン画像（events/{eventId}/coupon-photos/...）:
-    // アップロードは API 経由で Admin SDK が行うため、クライアント
-    // からの書き込みは許可しない。クーポンカードに表示するため、
-    // 読み取りは公開する（投稿写真と同じ形）。
-    match /events/{eventId}/coupon-photos/{fileName} {
-      allow read: if true;
-    }
-    // AI連携でアップロードされた画像（events/{eventId}/ai-uploads/...）:
-    // アップロードは AI 用 API 経由で Admin SDK が行うため、クライアント
-    // からの書き込みは許可しない。店舗ページ・広告主ページ・広告等に
-    // 表示するため、読み取りは公開する（店舗写真と同じ形）。
-    match /events/{eventId}/ai-uploads/{fileName} {
-      allow read: if true;
-    }
-    // 移行前の旧パス（events/{eventId}/...）: 登録済みファイルの表示用に
-    // 読み取りだけ残し、書き込みは許可しない。
+    // 移行前の旧パス（events/{eventId}/...）: 表示は media 経由。書き込みは許可しない。
     match /events/{eventId}/info-pdfs/{fileName} {
-      allow read: if true;
+      allow read: if false;
     }
     match /events/{eventId}/campaign-files/{fileName} {
-      allow read: if true;
+      allow read: if false;
     }
     // ポータル（マルチテナント）のアイコン画像: 本人が自分の uid の
-    // フォルダにだけアップロードできる。読み取りは公開（タイル表示用）。
+    // フォルダにだけアップロードできる。読み取りは非公開（media 経由のみ）。
     match /portalIcons/{uid}/{fileName} {
-      allow read: if true;
+      allow read: if false;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
         && fileName.matches('.*\\.(png|jpe?g|webp|gif)')
