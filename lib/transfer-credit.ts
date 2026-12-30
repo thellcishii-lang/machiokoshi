@@ -140,54 +140,280 @@ export interface CustomerTransferAction {
   tc: number;
 }
 
-// お客さん向けデータ転送 API の分類。管理人・参加店・協賛・AI・
-// 課金まわりは対象外（止めると運営が止まるため）。
+export type TransferKind = 'customer' | 'operator' | 'page' | 'asset';
+
+export interface TransferClassification extends CustomerTransferAction {
+  kind: TransferKind;
+  /** 100%到達時に止めるか。購入・ログイン導線だけ止めない */
+  blockAtLimit: boolean;
+  /** 本文サイズから翻訳料を見積もる入口（チャット投稿・翻訳・配信/クーポン作成） */
+  translationEstimate: boolean;
+}
+
+// ─── 全経路の分類（2026-12-30 穴塞ぎ）───
+// 原則: プロジェクトに紐づく転送・処理は「分類に無いもの」も含め
+// 全部数える（既定で計測）。数えていない経路があると、人数が
+// 増えたときにその分がそのまま赤字になるため。
+// - お客さん向け API: 見積単価（裏の Firestore 読み書き＋応答サイズ分を
+//   含む保守的な値）。公開一覧系は実バイト計測（tc=0）
+// - 運営向け API（管理人・参加店・協賛・AI）: 数えて、100%で止める。
+//   ただし購入・残高確認・ログインだけは止めない（買えないと詰むため）
+// - 画面の殻（HTML/JS/CSS）: ページ表示ごとに見積計上。100%では
+//   小さい「混み合っています」画面に差し替え、殻の転送自体を止める
+// - 静的素材: Referer のプロジェクトへ見積計上（止めるのは画面側）
 const CUSTOMER_ACTIONS: Array<{ pattern: RegExp; action: string; tc: number }> = [
   { pattern: /^public$/, action: 'public', tc: 0 }, // 実バイトで計測
-  { pattern: /^coupons\/public$/, action: 'coupons-public', tc: 2 },
-  { pattern: /^coupons\/[^/]+\/claim$/, action: 'coupon-claim', tc: 2 },
-  { pattern: /^shops\/public$/, action: 'shops-public', tc: 2 },
-  { pattern: /^ads\/public$/, action: 'ads-public', tc: 1 },
-  { pattern: /^advertisers\/public$/, action: 'advertisers-public', tc: 1 },
-  { pattern: /^info-pdfs\/public$/, action: 'info-pdfs-public', tc: 1 },
-  { pattern: /^notices$/, action: 'notices', tc: 1 },
-  { pattern: /^my-claims$/, action: 'my-claims', tc: 1 },
-  { pattern: /^my-stamps$/, action: 'my-stamps', tc: 1 },
-  { pattern: /^my-reviews$/, action: 'my-reviews', tc: 1 },
-  { pattern: /^login-bonus$/, action: 'login-bonus', tc: 1 },
-  { pattern: /^gacha(\/draw)?$/, action: 'gacha', tc: 1 },
-  { pattern: /^register$/, action: 'register', tc: 2 },
-  { pattern: /^registration-status$/, action: 'registration-status', tc: 1 },
-  { pattern: /^chat(\/.*)?$/, action: 'chat', tc: 2 },
-  { pattern: /^reviews(\/photo)?$/, action: 'reviews', tc: 2 },
-  { pattern: /^ranking$/, action: 'ranking', tc: 1 },
-  { pattern: /^language$/, action: 'language', tc: 1 },
-  { pattern: /^admission-qr$/, action: 'admission-qr', tc: 1 },
-  { pattern: /^free-coupons\/redeem$/, action: 'free-coupon-redeem', tc: 2 },
-  { pattern: /^notifications\/off$/, action: 'notifications-off', tc: 1 },
+  { pattern: /^coupons\/public$/, action: 'coupons-public', tc: 0 },
+  { pattern: /^shops\/public$/, action: 'shops-public', tc: 0 },
+  { pattern: /^ads\/public$/, action: 'ads-public', tc: 0 },
+  { pattern: /^advertisers\/public$/, action: 'advertisers-public', tc: 0 },
+  { pattern: /^info-pdfs\/public$/, action: 'info-pdfs-public', tc: 0 },
+  { pattern: /^reviews\/(public|recent)$/, action: 'reviews-public', tc: 0 },
+  { pattern: /^site\/pages\/[^/]+$/, action: 'site-page', tc: 0 },
+  { pattern: /^media\//, action: 'media', tc: 0 }, // 実バイトで計測（media route）
+  { pattern: /^coupons\/[^/]+\/claim$/, action: 'coupon-claim', tc: 3 },
+  { pattern: /^notices$/, action: 'notices', tc: 3 },
+  { pattern: /^my-(claims|stamps|reviews)$/, action: 'my', tc: 3 },
+  { pattern: /^login-bonus$/, action: 'login-bonus', tc: 2 },
+  { pattern: /^gacha(\/draw)?$/, action: 'gacha', tc: 3 },
+  { pattern: /^register$/, action: 'register', tc: 5 },
+  { pattern: /^registration-status$/, action: 'registration-status', tc: 2 },
+  { pattern: /^chat\/translate$/, action: 'chat-translate', tc: 2 },
+  { pattern: /^chat(\/.*)?$/, action: 'chat', tc: 5 },
+  { pattern: /^reviews(\/photo)?$/, action: 'reviews', tc: 5 },
+  { pattern: /^ranking$/, action: 'ranking', tc: 5 },
+  { pattern: /^language$/, action: 'language', tc: 2 },
+  { pattern: /^admission-qr$/, action: 'admission-qr', tc: 3 },
+  { pattern: /^free-coupons\/redeem$/, action: 'free-coupon-redeem', tc: 3 },
+  { pattern: /^notifications\/off$/, action: 'notifications-off', tc: 2 },
+  { pattern: /^apply(\/.*)?$/, action: 'apply', tc: 10 },
+  { pattern: /^options\/apply$/, action: 'options-apply', tc: 10 },
+  { pattern: /^sms-gate$/, action: 'sms-gate', tc: 2 },
+  { pattern: /^redeem$/, action: 'redeem', tc: 5 },
 ];
 
+// 運営向け（数える・100%で止める。購入とログインだけ例外）
+const OPERATOR_PATTERNS: Array<{ pattern: RegExp; action: string; tc: number }> = [
+  { pattern: /^transfer-credit(\/.*)?$/, action: 'transfer-credit', tc: 2 },
+  { pattern: /^exhibitor-login$/, action: 'exhibitor-login', tc: 2 },
+  { pattern: /export/, action: 'export', tc: 100 },
+  { pattern: /^ranking\/recompute$/, action: 'ranking-recompute', tc: 100 },
+  { pattern: /^campaigns(\/.*)?$/, action: 'campaigns', tc: 20 },
+  { pattern: /^info-pdfs(\/.*)?$/, action: 'info-pdfs', tc: 50 },
+  { pattern: /^site-image$/, action: 'site-image', tc: 5 },
+  { pattern: /^social-posts(\/.*)?$/, action: 'social-posts', tc: 10 },
+  { pattern: /^chat\/(exhibitor|inbox|moderation|settings)(\/.*)?$/, action: 'chat-operator', tc: 5 },
+];
+
+const OPERATOR_PREFIXES = [
+  'site-settings', 'site-pages', 'site-legal', 'site-seo', 'exhibitors',
+  'exhibitor-me', 'exhibitor-password', 'exhibitor-coupons',
+  'exhibitor-ai-keys', 'ai-edit-keys', 'ai-edit-logs', 'shop-ad',
+  'shop-billings', 'shop-charges', 'shop-coupons', 'shop-profile',
+  'shop-push-requests', 'ads', 'coupons', 'stamps', 'push-requests',
+  'social-queue', 'social-queue-keys', 'top-placement', 'custom-domain',
+  'end',
+];
+
+function isOperatorRest(rest: string): boolean {
+  if (OPERATOR_PATTERNS.some((e) => e.pattern.test(rest))) return true;
+  const head = rest.split('/')[0];
+  if (head === 'ads' && rest === 'ads/public') return false;
+  if (head === 'coupons' && (rest === 'coupons/public' || /^coupons\/[^/]+\/claim$/.test(rest))) return false;
+  if (head === 'reviews' && rest.endsWith('/visibility')) return true;
+  return OPERATOR_PREFIXES.includes(head);
+}
+
+function operatorTc(rest: string): { action: string; tc: number } {
+  for (const entry of OPERATOR_PATTERNS) {
+    if (entry.pattern.test(rest)) return { action: entry.action, tc: entry.tc };
+  }
+  return { action: 'operator', tc: 5 };
+}
+
+/** 翻訳料を見積もる入口か（本文の文字数×言語数で課金されるため） */
+function needsTranslationEstimate(rest: string): boolean {
+  return (
+    /^chat(\/threads(\/[^/]+)?|\/open\/[^/]+|\/translate)?$/.test(rest) ||
+    /^campaigns$/.test(rest) ||
+    /^coupons$/.test(rest) ||
+    /^coupons\/[^/]+$/.test(rest) ||
+    /^push-requests$/.test(rest) ||
+    /^shop-push-requests$/.test(rest)
+  );
+}
+
+const EXEMPT_RESTS = [/^transfer-credit(\/.*)?$/, /^exhibitor-login$/];
+
 /**
- * パスがお客さん向け転送 API なら分類を返す。対象外は null。
- * 例: /api/events/{eventId}/login-bonus
+ * プロジェクトに紐づく全経路の分類。対象外（プロジェクト無し）は null。
+ * 未知の /api/events/{id}/* も既定でお客さん向けとして数える。
  */
-export function classifyCustomerTransfer(
+export function classifyTransfer(
   pathname: string,
-): CustomerTransferAction | null {
-  const match = pathname.match(/^\/api\/events\/([^/]+)\/(.+)$/);
-  if (!match) return null;
-  const [, eventId, rest] = match;
-  for (const entry of CUSTOMER_ACTIONS) {
-    if (entry.pattern.test(rest)) {
-      return { eventId, action: entry.action, tc: entry.tc };
+  refererPathname?: string | null,
+): TransferClassification | null {
+  // AI 連携（プロジェクト単位）: 暴走ループも含め数えて止める
+  const ai = pathname.match(/^\/api\/ai\/v1\/events\/([^/]+)\/(.+)$/);
+  if (ai) {
+    return {
+      eventId: ai[1],
+      action: 'ai',
+      tc: ai[2].startsWith('images') ? 5 : 10,
+      kind: 'operator',
+      blockAtLimit: true,
+      translationEstimate: /^(push|coupons)/.test(ai[2]),
+    };
+  }
+  // manifest（ホーム画面アイコン等）
+  const manifest = pathname.match(/^\/api\/manifest\/event\/([^/]+)$/);
+  if (manifest) {
+    return { eventId: manifest[1], action: 'manifest', tc: 2, kind: 'customer', blockAtLimit: true, translationEstimate: false };
+  }
+  const api = pathname.match(/^\/api\/events\/([^/]+)\/(.+)$/);
+  if (api) {
+    const [, eventId, rest] = api;
+    if (isOperatorRest(rest)) {
+      const { action, tc } = operatorTc(rest);
+      return {
+        eventId, action, tc, kind: 'operator',
+        blockAtLimit: !EXEMPT_RESTS.some((p) => p.test(rest)),
+        translationEstimate: needsTranslationEstimate(rest),
+      };
+    }
+    for (const entry of CUSTOMER_ACTIONS) {
+      if (entry.pattern.test(rest)) {
+        return {
+          eventId, action: entry.action, tc: entry.tc, kind: 'customer',
+          blockAtLimit: true,
+          translationEstimate: needsTranslationEstimate(rest),
+        };
+      }
+    }
+    // 未分類は既定で数える（保守的な見積）
+    return { eventId, action: 'customer-other', tc: 5, kind: 'customer', blockAtLimit: true, translationEstimate: needsTranslationEstimate(rest) };
+  }
+  // 画面の殻
+  const customerPage = pathname.match(/^\/e\/([^/]+)(\/.*)?$/);
+  if (customerPage) {
+    const rest = customerPage[2] ?? '';
+    const operatorPage = /^\/(shop|redeem|advertiser|advertiser-login)(\/|$)/.test(rest);
+    return {
+      eventId: customerPage[1],
+      action: operatorPage ? 'operator-page' : 'customer-page',
+      tc: 5,
+      kind: 'page',
+      blockAtLimit: true,
+      translationEstimate: false,
+    };
+  }
+  const adminPage = pathname.match(/^\/event-admin\/([^/]+)(\/.*)?$/);
+  if (adminPage) {
+    const rest = adminPage[2] ?? '';
+    // ダッシュボード（ゲージ・追加購入）と課金画面は止めない
+    const exempt = rest === '' || rest === '/' || rest.startsWith('/billing');
+    return {
+      eventId: adminPage[1],
+      action: 'admin-page',
+      tc: 5,
+      kind: 'page',
+      blockAtLimit: !exempt,
+      translationEstimate: false,
+    };
+  }
+  // 静的素材（JS/CSS/アイコン）: Referer のプロジェクトへ計上
+  if (
+    (pathname.startsWith('/_next/static/') ||
+      pathname.startsWith('/icon-') ||
+      pathname === '/firebase-messaging-sw.js') &&
+    refererPathname
+  ) {
+    const ref = refererPathname.match(/^\/(?:e|event-admin)\/([^/]+)/);
+    if (ref) {
+      return {
+        eventId: ref[1],
+        action: 'static-asset',
+        tc: pathname.endsWith('.js') ? 4 : 1,
+        kind: 'asset',
+        blockAtLimit: false,
+        translationEstimate: false,
+      };
     }
   }
   return null;
 }
 
-/** 公開 GET のキャッシュ方針（CDN＋端末。プレビューは対象外）。 */
-export const TC_PUBLIC_CACHE_CONTROL =
-  'public, s-maxage=300, stale-while-revalidate=3600';
+/**
+ * 旧 API（互換用）。お客さん向け API の分類だけ返す。
+ */
+export function classifyCustomerTransfer(
+  pathname: string,
+): CustomerTransferAction | null {
+  const c = classifyTransfer(pathname);
+  if (!c || c.kind !== 'customer') return null;
+  return { eventId: c.eventId, action: c.action, tc: c.tc };
+}
+
+/**
+ * 公開 GET のキャッシュ方針。CDN（s-maxage）に載せると配信回数を
+ * 数えられず帯域だけ発生するため、端末キャッシュ（private）に寄せる。
+ * 端末キャッシュに当たった分は転送自体が発生しない。
+ */
+export const TC_PUBLIC_CACHE_CONTROL = 'private, max-age=300';
+
+/** 翻訳料の TC（Cloud Translation $20/100万文字・言語ごと） */
+export function tcForTranslation(chars: number, languages: number): number {
+  if (chars <= 0 || languages <= 0) return 0;
+  const yen = (chars * languages * 20 * FX_YEN_PER_USD) / 1_000_000;
+  return Math.ceil(yen / TC_YEN_PER_CREDIT);
+}
+
+/**
+ * 本文バイト数から翻訳料を見積もる（保守的）。
+ * 日本語は約3バイト/文字、翻訳は最大3言語（原文以外）へ行くため
+ * 1バイトあたり約3.3 TC。JSON のキー等も含めて切り上げる。
+ */
+export function tcForTranslationEstimate(bodyBytes: number, singleLanguage = false): number {
+  if (!Number.isFinite(bodyBytes) || bodyBytes <= 0) return 0;
+  const chars = Math.ceil(bodyBytes / 3);
+  return tcForTranslation(chars, singleLanguage ? 1 : 3);
+}
+
+/** Storage の公開 URL を計測付き media 経由 URL に書き換える */
+export function rewriteStorageUrl(
+  url: string,
+  origin: string,
+  eventId: string,
+): string {
+  const match = url.match(
+    /^https:\/\/storage\.googleapis\.com\/[^/]+\/((?:events|organizers)\/.+)$/,
+  );
+  if (!match) return url;
+  const path = match[1];
+  const inEvent =
+    path.startsWith(`events/${eventId}/`) ||
+    new RegExp(`^organizers/[^/]+/events/${eventId}/`).test(path);
+  if (!inEvent) return url;
+  return `${origin}/api/events/${eventId}/media/${path}`;
+}
+
+/** JSON 内の Storage URL を再帰的に media 経由へ書き換える */
+export function rewriteStorageUrls<T>(value: T, origin: string, eventId: string): T {
+  if (typeof value === 'string') {
+    return rewriteStorageUrl(value, origin, eventId) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((v) => rewriteStorageUrls(v, origin, eventId)) as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = rewriteStorageUrls(v, origin, eventId);
+    }
+    return out as T;
+  }
+  return value;
+}
 
 // ─── 請求サイクル期間 ───
 // 例: サイクル20日目に1パック追加 → 価格は残り1/3の日割りだが

@@ -2,13 +2,14 @@
 // 特設サイトの説明ページ1件の公開データ（本家が描く用）。認証なし。
 // 公開済みのページだけを返し、下書き・不存在は 404。
 import { NextResponse } from 'next/server';
+import { meteredPublicJson } from '@/lib/transfer-credit-store';
 import { getEvent } from '@/lib/event-store';
 import { getSitePage } from '@/lib/event-site-pages';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ eventId: string; pageId: string }> },
 ) {
   const { eventId, pageId } = await params;
@@ -26,7 +27,7 @@ export async function GET(
       { status: 404 },
     );
   }
-  return NextResponse.json({
+  return meteredPublicJson(eventId, 'site-page', request, {
     page: {
       id: page.id,
       title: page.title,

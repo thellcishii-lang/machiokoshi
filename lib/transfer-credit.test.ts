@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTransferCreditStatus,
   classifyCustomerTransfer,
+  classifyTransfer,
+  rewriteStorageUrl,
+  tcForTranslation,
+  tcForTranslationEstimate,
   tcForBytes,
   tcMonthKey,
   tcPeriodFor,
@@ -37,16 +41,58 @@ describe('transfer-credit', () => {
     expect(status.priceYenPerPack).toBe(2_500);
   });
 
-  it('お客さん向けだけを分類し、管理・店舗系は対象外', () => {
-    expect(classifyCustomerTransfer('/api/events/e1/login-bonus')?.tc).toBe(1);
+  it('全経路を分類する（未分類・運営・AI・画面・素材も数える）', () => {
+    expect(classifyCustomerTransfer('/api/events/e1/login-bonus')?.tc).toBe(2);
     expect(classifyCustomerTransfer('/api/events/e1/public')?.tc).toBe(0);
     expect(classifyCustomerTransfer('/api/events/e1/coupons/c1/claim')?.action).toBe(
       'coupon-claim',
     );
-    expect(classifyCustomerTransfer('/api/events/e1/site-settings')).toBeNull();
-    expect(classifyCustomerTransfer('/api/events/e1/exhibitors')).toBeNull();
-    expect(classifyCustomerTransfer('/api/events/e1/shop-billings')).toBeNull();
-    expect(classifyCustomerTransfer('/event-admin/e1')).toBeNull();
+    // 以前は穴だった経路
+    expect(classifyTransfer('/api/events/e1/reviews/public')?.kind).toBe('customer');
+    expect(classifyTransfer('/api/events/e1/site/pages/p1')?.kind).toBe('customer');
+    expect(classifyTransfer('/api/events/e1/apply/shop')?.kind).toBe('customer');
+    expect(classifyTransfer('/api/events/e1/sms-gate')?.kind).toBe('customer');
+    expect(classifyTransfer('/api/events/e1/unknown-new-api')?.tc).toBe(5);
+    expect(classifyTransfer('/api/manifest/event/e1')?.action).toBe('manifest');
+    // 運営・AI も数えて止める。購入とログインだけ止めない
+    expect(classifyTransfer('/api/events/e1/site-settings')?.kind).toBe('operator');
+    expect(classifyTransfer('/api/events/e1/site-settings')?.blockAtLimit).toBe(true);
+    expect(classifyTransfer('/api/events/e1/transfer-credit/purchase')?.blockAtLimit).toBe(false);
+    expect(classifyTransfer('/api/events/e1/exhibitor-login')?.blockAtLimit).toBe(false);
+    expect(classifyTransfer('/api/ai/v1/events/e1/summary')?.kind).toBe('operator');
+    expect(classifyTransfer('/api/events/e1/shop-billings/export')?.tc).toBe(100);
+    // 画面の殻と静的素材
+    expect(classifyTransfer('/e/e1')?.kind).toBe('page');
+    expect(classifyTransfer('/event-admin/e1')?.blockAtLimit).toBe(false);
+    expect(classifyTransfer('/event-admin/e1/coupons')?.blockAtLimit).toBe(true);
+    expect(
+      classifyTransfer('/_next/static/chunks/a.js', '/e/e1')?.action,
+    ).toBe('static-asset');
+    expect(classifyTransfer('/api/member-chat/threads')).toBeNull();
+  });
+
+  it('翻訳料は文字数×言語数で数える', () => {
+    // 100文字×3言語 = $0.006 = 約¥0.97 = 約972 TC
+    expect(tcForTranslation(100, 3)).toBeGreaterThan(900);
+    expect(tcForTranslation(100, 3)).toBeLessThan(1050);
+    expect(tcForTranslationEstimate(300)).toBe(tcForTranslation(100, 3));
+  });
+
+  it('Storage URL は media 経由へ書き換える', () => {
+    expect(
+      rewriteStorageUrl(
+        'https://storage.googleapis.com/b/events/e1/site-images/a.png',
+        'https://example.app',
+        'e1',
+      ),
+    ).toBe('https://example.app/api/events/e1/media/events/e1/site-images/a.png');
+    expect(
+      rewriteStorageUrl(
+        'https://storage.googleapis.com/b/events/other/a.png',
+        'https://example.app',
+        'e1',
+      ),
+    ).toBe('https://storage.googleapis.com/b/events/other/a.png');
   });
 
   it('100%時のお客さん文言', () => {

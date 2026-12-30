@@ -3,6 +3,7 @@
 // visible のものだけを返し、memberId は含めない。exhibitorId を
 // 指定すると、その店の集計（平均・件数）もあわせて返す。
 import { NextResponse } from 'next/server';
+import { meteredPublicJson } from '@/lib/transfer-credit-store';
 import { db } from '@/lib/firebase-admin';
 import { getEvent } from '@/lib/event-store';
 import { listPublicReviews } from '@/lib/event-review';
@@ -32,5 +33,5 @@ export async function GET(
     exhibitorId: exhibitorId || undefined,
     limit,
   });
-  return NextResponse.json({ reviews, summary });
+  return meteredPublicJson(eventId, 'reviews-public', request, { reviews, summary });
 }

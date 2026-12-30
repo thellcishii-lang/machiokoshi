@@ -3,6 +3,7 @@
 // 認証なし。掲載中の広告があり掲載可否を通った協賛だけを、
 // pageStyle（ベーシック/LP風）と掲載中の広告つきで返す。
 import { NextResponse } from 'next/server';
+import { meteredPublicJson } from '@/lib/transfer-credit-store';
 import { db } from '@/lib/firebase-admin';
 import { getEvent } from '@/lib/event-store';
 import { listPublicAdvertisers } from '@/lib/event-ads';
@@ -10,7 +11,7 @@ import { listPublicAdvertisers } from '@/lib/event-ads';
 export const dynamic = 'force-dynamic';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ eventId: string }> },
 ) {
   const { eventId } = await params;
@@ -22,5 +23,5 @@ export async function GET(
     );
   }
   const advertisers = await listPublicAdvertisers(db, eventId);
-  return NextResponse.json({ advertisers });
+  return meteredPublicJson(eventId, 'advertisers-public', request, { advertisers });
 }

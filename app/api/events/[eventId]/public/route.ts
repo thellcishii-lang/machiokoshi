@@ -17,7 +17,7 @@ import {
   mergeDraftOverEvent,
   resolvePreviewDraft,
 } from '@/lib/site-preview';
-import { TC_PUBLIC_CACHE_CONTROL } from '@/lib/transfer-credit';
+import { rewriteStorageUrls, TC_PUBLIC_CACHE_CONTROL } from '@/lib/transfer-credit';
 import { meterTransferCreditResponse } from '@/lib/transfer-credit-store';
 
 export const dynamic = 'force-dynamic';
@@ -75,7 +75,7 @@ export async function GET(
     comment: chat.organizerComment,
     iconUrl: chat.organizerIconUrl,
   };
-  const response = NextResponse.json({
+  const response = NextResponse.json(rewriteStorageUrls({
     // 本家との契約（payload トップレベルの organizer）。event.organizer
     // と同じ値を両方に出す（既存項目はすべて event 配下のため）。
     organizer,
@@ -215,7 +215,7 @@ export async function GET(
         })),
       },
     },
-  });
+  }, new URL(request.url).origin, eventId));
   // 低転送: 公開データは CDN／端末キャッシュに寄せる
   // （プレビュー下書き表示のときだけキャッシュしない）。
   response.headers.set(

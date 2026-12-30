@@ -3,6 +3,7 @@
 // 掲載中（published）の店だけを返し、各店の累計レビュー集計
 // （平均星・項目別平均・件数）をあわせる。個人情報は含めない。
 import { NextResponse } from 'next/server';
+import { meteredPublicJson } from '@/lib/transfer-credit-store';
 import { db } from '@/lib/firebase-admin';
 import { getEvent } from '@/lib/event-store';
 import { listPublicShops } from '@/lib/event-shop';
@@ -35,5 +36,5 @@ export async function GET(
       return { ...shop, reviewSummary: summary };
     }),
   );
-  return NextResponse.json({ shops: shopsWithSummary });
+  return meteredPublicJson(eventId, 'shops-public', request, { shops: shopsWithSummary });
 }

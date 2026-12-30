@@ -6,6 +6,7 @@
 // ただし、来場者が取得済みのクーポンの消し込み可否には影響しない
 // （消し込み側のルートは変更しない）。
 import { NextResponse } from 'next/server';
+import { meteredPublicJson } from '@/lib/transfer-credit-store';
 import { db } from '@/lib/firebase-admin';
 import { filterCoupons, listCoupons } from '@/lib/event-coupon';
 import { getEvent } from '@/lib/event-store';
@@ -38,7 +39,6 @@ export async function GET(
     exhibitorId: coupon.exhibitorId,
     exhibitorName: coupon.exhibitorName,
     keywords: coupon.keywords,
-    imageUrl: coupon.imageUrl,
   }));
-  return NextResponse.json({ coupons });
+  return meteredPublicJson(eventId, 'coupons-public', request, { coupons });
 }
