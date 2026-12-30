@@ -117,6 +117,25 @@ messaging.onBackgroundMessage(async (payload) => {
   }
 });
 
+
+// 🖼 画像・PDF の計測振り替え: Storage の公開 URL 直接読みは
+// 転送量を数えられないため、プロジェクトの media 配信口へ振り替える。
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.hostname !== 'storage.googleapis.com') return;
+  const m = url.pathname.match(/^\/[^/]+\/((?:events|organizers)\/.+)$/);
+  if (!m) return;
+  const path = m[1];
+  const ev = path.match(/^(?:events|organizers\/[^/]+\/events)\/([^/]+)\//);
+  if (!ev) return;
+  const mediaUrl = new URL(
+    '/api/events/' + ev[1] + '/media/' + path,
+    self.location.origin,
+  );
+  event.respondWith(fetch(mediaUrl.toString(), { headers: event.request.headers }));
+});
+
 // 💾 低転送キャッシュ（TC）: 公開データは端末に置き、6時間は
 // ネットワークに出ない。TC上限で転送が止まってもキャッシュで開く。
 // 対象は認証なしの公開 GET だけ（個人データはキャッシュしない）。

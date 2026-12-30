@@ -28,6 +28,8 @@ import {
 import { translateText } from './translate';
 import { eventVisitorUrl, resolveAppOrigin } from './app-origin';
 import { relayBroadcastToPortal } from './portal-notify-relay';
+import { tcForFirestore } from './transfer-credit';
+import { recordTransferCredit } from './transfer-credit-store';
 
 export const EVENT_CAMPAIGNS_COLLECTION = 'campaigns';
 
@@ -539,6 +541,9 @@ export async function executeCampaign(
       console.error('[event-push] 一部の言語で送信に失敗:', failures);
     }
 
+    // 転送クレジット: FCM 自体は無料だが、購読者数の集計読み取りと
+    // 送信処理は人数に比例する。保守的に人数分の読み取りで数える。
+    recordTransferCredit(eventId, 'push-send', tcForFirestore(sentCount, 10) + 5);
     await ref.update({
       status: 'sent',
       sentAt: FieldValue.serverTimestamp(),

@@ -15,23 +15,28 @@
 //     { usedTc, requests, bytes, byAction, byProject }
 // - 契約が引けないプロジェクトは events/{eventId}/transferCredit の単独プール。
 // - 旧・プロジェクト単位台帳（#108）の使用量は引き継がない（二重計上防止）。
-// 計測は集約する（5,000 TC か30秒で1回書く。残高確認は15秒キャッシュ）。
+// 計測は集約する（200 TC か5秒で1回書く。残高確認は5秒キャッシュ）。
+// 集約分は残高判定に足し、書き込み失敗時は捨てずに戻して再試行する。
+// 台帳が読めないときは止める（fail-closed。通すと無制限に転送され、
+// 人数が増えた分だけ赤字になるため）。
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { db } from './firebase-admin';
 import {
   buildTransferCreditStatus,
+  rewriteStorageUrls,
   tcForBytes,
   tcForRequest,
   tcPeriodFor,
+  TC_PUBLIC_CACHE_CONTROL,
   TC_CUSTOMER_BLOCKED_MESSAGE,
   type TcBillingCycle,
   type TransferCreditStatus,
 } from './transfer-credit';
 
-const FLUSH_THRESHOLD_TC = 5_000;
-const FLUSH_INTERVAL_MS = 30_000;
-const STATUS_CACHE_MS = 15_000;
+const FLUSH_THRESHOLD_TC = 200;
+const FLUSH_INTERVAL_MS = 5_000;
+const STATUS_CACHE_MS = 5_000;
 const POOL_CACHE_MS = 60_000;
 
 interface Pending {
@@ -174,7 +179,7 @@ async function cachedStatus(eventId: string): Promise<TransferCreditStatus> {
   return status;
 }
 
-/** 100%で 429（文言「ただいま混み合っています」）。台帳障害時は止めない。 */
+/** 100%で 429（文言「ただいま混み合っています」）。台帳障害時も止める。 */
 export async function transferCreditBlock(eventId: string): Promise<NextResponse | null> {
   try {
     const status = await cachedStatus(eventId);
@@ -189,7 +194,10 @@ export async function transferCreditBlock(eventId: string): Promise<NextResponse
     );
   } catch (error) {
     console.error('[transfer-credit] status check failed', error);
-    return null;
+    return NextResponse.json(
+      { error: TC_CUSTOMER_BLOCKED_MESSAGE, code: 'transfer_credit_unavailable' },
+      { status: 429, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 }
 
@@ -226,6 +234,21 @@ async function flush(poolId: string, eventIdForPool: string): Promise<void> {
     statusCache.clear();
   } catch (error) {
     console.error('[transfer-credit] flush failed', error);
+    // 捨てるとその分が未計測になるため、集約へ戻して再試行する
+    let pending = pendingByPool.get(poolId);
+    if (!pending) {
+      pending = { tc: 0, requests: 0, bytes: 0, byAction: {}, byProject: {}, timer: null };
+      pendingByPool.set(poolId, pending);
+    }
+    pending.tc += snapshot.tc;
+    pending.requests += snapshot.requests;
+    pending.bytes += snapshot.bytes;
+    for (const [k, v] of Object.entries(snapshot.byAction)) pending.byAction[k] = (pending.byAction[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(snapshot.byProject)) pending.byProject[k] = (pending.byProject[k] ?? 0) + v;
+    if (!pending.timer) {
+      pending.timer = setTimeout(() => void flush(poolId, eventIdForPool), FLUSH_INTERVAL_MS);
+      pending.timer.unref?.();
+    }
   }
 }
 
@@ -326,4 +349,21 @@ export async function getTransferCreditConfig(
 export function transferCreditPurchaseUrl(): string | null {
   const url = process.env.TC_PURCHASE_URL ?? process.env.NEXT_PUBLIC_TC_PURCHASE_URL ?? '';
   return url.startsWith('https://') ? url : null;
+}
+
+/**
+ * 公開 GET の応答: 画像・PDF URL を計測付き media 経由へ書き換え、
+ * 実バイトで計測する。キャッシュは端末のみ（CDN に載せると
+ * 配信回数を数えられず帯域だけ発生するため）。
+ */
+export async function meteredPublicJson(
+  eventId: string,
+  action: string,
+  request: Request,
+  payload: unknown,
+): Promise<NextResponse> {
+  const origin = new URL(request.url).origin;
+  const response = NextResponse.json(rewriteStorageUrls(payload, origin, eventId));
+  response.headers.set('Cache-Control', TC_PUBLIC_CACHE_CONTROL);
+  return meterTransferCreditResponse(eventId, action, response);
 }

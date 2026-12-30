@@ -2,6 +2,7 @@
 // プロジェクト全体の最新レビュー（特設サイトのトップ向け）。認証なし。
 // visible のものだけを新しい順に返し、memberId は含めない。
 import { NextResponse } from 'next/server';
+import { meteredPublicJson } from '@/lib/transfer-credit-store';
 import { db } from '@/lib/firebase-admin';
 import { getEvent } from '@/lib/event-store';
 import { listRecentReviews } from '@/lib/event-review';
@@ -25,5 +26,5 @@ export async function GET(
   const limit =
     Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 10;
   const reviews = await listRecentReviews(db, eventId, limit);
-  return NextResponse.json({ reviews });
+  return meteredPublicJson(eventId, 'reviews-public', request, { reviews });
 }

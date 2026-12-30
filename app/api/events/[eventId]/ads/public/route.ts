@@ -4,6 +4,7 @@
 // 間は承認のみ）を通った広告だけを、承認が早い順に枠数まで返す。
 // 広告が無効なプロジェクトでは空配列（lib/event-ads.ts が判定）。
 import { NextResponse } from 'next/server';
+import { meteredPublicJson } from '@/lib/transfer-credit-store';
 import { db } from '@/lib/firebase-admin';
 import { getEvent } from '@/lib/event-store';
 import { listPublicAds } from '@/lib/event-ads';
@@ -11,7 +12,7 @@ import { listPublicAds } from '@/lib/event-ads';
 export const dynamic = 'force-dynamic';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ eventId: string }> },
 ) {
   const { eventId } = await params;
@@ -23,5 +24,5 @@ export async function GET(
     );
   }
   const ads = await listPublicAds(db, eventId);
-  return NextResponse.json({ ads });
+  return meteredPublicJson(eventId, 'ads-public', request, { ads });
 }

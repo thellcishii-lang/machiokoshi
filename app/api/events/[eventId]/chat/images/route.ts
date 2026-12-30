@@ -52,7 +52,7 @@ export async function POST(
     const storedFile = bucket.file(storagePath);
     const buffer = Buffer.from(await file.arrayBuffer());
     await storedFile.save(buffer, {
-      metadata: { contentType: file.type },
+      metadata: { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' },
     });
     await storedFile.makePublic();
     const url = `https://storage.googleapis.com/${bucket.name}/${storagePath}`;

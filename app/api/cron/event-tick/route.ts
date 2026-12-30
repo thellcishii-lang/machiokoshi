@@ -25,6 +25,7 @@ import {
 import { recordTickRun, type TickRunInput } from '@/lib/tick-runs';
 import { dispatchOperatorAlerts } from '@/lib/monitoring';
 import { flushSmsUsageReports } from '@/lib/sms-mirror';
+import { recordTransferCredit } from '@/lib/transfer-credit-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,8 @@ export async function GET(req: Request) {
     const events = await listLiveEvents();
 
     for (const event of events) {
+      // 毎分の確認処理（配信・ランキングの読み取り）も転送クレジットに数える
+      recordTransferCredit(event.id, 'cron-tick', 1);
       try {
         const sent = await processDueCampaigns(event.id, now);
         if (sent > 0) campaignsSent.push({ eventId: event.id, sent });
