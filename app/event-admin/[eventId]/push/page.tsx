@@ -17,9 +17,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import { auth, storage } from '@/lib/firebase-client';
-import { AdminPasswordReset } from '@/components/AdminPasswordReset';
-import { useAdminRefresh } from '@/components/useAdminRefresh';
-import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { ref as storageRef, uploadBytes } from 'firebase/storage';
 import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
 import {
   ADMIN_CARD_BORDER,
@@ -229,11 +227,6 @@ export default function EventPushAdminPage() {
     if (user) void loadCampaigns();
   }, [user, loadCampaigns]);
 
-  // 開いたまま配信テストをしても、戻った時点で履歴を最新にする。
-  useAdminRefresh(() => {
-    if (user) void loadCampaigns();
-  });
-
   const [couponOptions, setCouponOptions] = useState<{ id: string; title: string }[]>([]);
   const [couponId, setCouponId] = useState('');
 
@@ -300,7 +293,7 @@ export default function EventPushAdminPage() {
       const storagePath = `organizers/${user.uid}/events/${eventId}/campaign-files/${crypto.randomUUID()}.${ext}`;
       const ref = storageRef(storage, storagePath);
       await uploadBytes(ref, file, { contentType: file.type });
-      const url = await getDownloadURL(ref);
+      const url = `${window.location.origin}/api/events/${eventId}/media/${storagePath}`;
       setAttachment({ url, type: ext === 'pdf' ? 'pdf' : 'image', storagePath });
       setAttachmentName(file.name);
     } catch (e) {
@@ -384,7 +377,6 @@ export default function EventPushAdminPage() {
             </span>
           </button>
           {message && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{message}</p>}
-          <AdminPasswordReset locale={locale} email={email} />
         </section>
       </main>
     );

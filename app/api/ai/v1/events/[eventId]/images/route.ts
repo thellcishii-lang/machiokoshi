@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getStorage } from 'firebase-admin/storage';
+import { resolvePublicOrigin } from '@/lib/app-origin';
 import { requireAiEditKey } from '@/lib/event-auth';
 import { validateReviewPhoto } from '@/lib/event-review';
 import { siteImageStoragePath } from '@/lib/event-site';
@@ -53,10 +54,9 @@ export async function POST(
     const storedFile = bucket.file(storagePath);
     const buffer = Buffer.from(await file.arrayBuffer());
     await storedFile.save(buffer, {
-      metadata: { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' },
+      metadata: { contentType: file.type, cacheControl: 'private, max-age=86400, immutable' },
     });
-    await storedFile.makePublic();
-    const url = `https://storage.googleapis.com/${bucket.name}/${storagePath}`;
+    const url = `${resolvePublicOrigin(request)}/api/events/${eventId}/media/${storagePath}`;
     return NextResponse.json({
       url,
       storagePath,

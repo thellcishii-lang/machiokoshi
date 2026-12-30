@@ -385,16 +385,49 @@ export function rewriteStorageUrl(
   origin: string,
   eventId: string,
 ): string {
-  const match = url.match(
-    /^https:\/\/storage\.googleapis\.com\/[^/]+\/((?:events|organizers)\/.+)$/,
-  );
+  // 旧形式2種: storage.googleapis.com/<bucket>/<path> と
+  // firebasestorage.googleapis.com/v0/b/<bucket>/o/<path%2F...>?alt=media&token=...
+  // （getDownloadURL のトークン付き。Storage 非公開化後は直読み不可のため
+  // 保存済み URL もここで media 経由へ寄せる）
+  const match =
+    url.match(
+      /^https:\/\/storage\.googleapis\.com\/[^/]+\/((?:events|organizers)\/[^?#]+)/,
+    ) ??
+    url.match(
+      /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/([^?#]+)/,
+    );
   if (!match) return url;
-  const path = match[1];
+  let path = match[1];
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    return url;
+  }
   const inEvent =
     path.startsWith(`events/${eventId}/`) ||
     new RegExp(`^organizers/[^/]+/events/${eventId}/`).test(path);
   if (!inEvent) return url;
   return `${origin}/api/events/${eventId}/media/${path}`;
+}
+
+/** ポータルアイコンの旧 Storage URL を計測・制限付き配信口へ書き換える */
+export function rewritePortalIconUrl(url: string, origin: string): string {
+  const match =
+    url.match(
+      /^https:\/\/storage\.googleapis\.com\/[^/]+\/(portalIcons\/[^?#]+)/,
+    ) ??
+    url.match(
+      /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/([^?#]+)/,
+    );
+  if (!match) return url;
+  let path = match[1];
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    return url;
+  }
+  if (!path.startsWith('portalIcons/')) return url;
+  return `${origin}/api/portal/media/${path}`;
 }
 
 /** JSON 内の Storage URL を再帰的に media 経由へ書き換える */

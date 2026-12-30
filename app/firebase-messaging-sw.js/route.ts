@@ -123,10 +123,18 @@ messaging.onBackgroundMessage(async (payload) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.hostname !== 'storage.googleapis.com') return;
-  const m = url.pathname.match(/^\/[^/]+\/((?:events|organizers)\/.+)$/);
-  if (!m) return;
-  const path = m[1];
+  let path = null;
+  if (url.hostname === 'storage.googleapis.com') {
+    const m = url.pathname.match(/^\/[^/]+\/((?:events|organizers)\/.+)$/);
+    if (m) path = m[1];
+  } else if (url.hostname === 'firebasestorage.googleapis.com') {
+    const m = url.pathname.match(/^\/v0\/b\/[^/]+\/o\/(.+)$/);
+    if (m) {
+      try { path = decodeURIComponent(m[1]); } catch { path = null; }
+      if (path && !/^(events|organizers)\//.test(path)) path = null;
+    }
+  }
+  if (!path) return;
   const ev = path.match(/^(?:events|organizers\/[^/]+\/events)\/([^/]+)\//);
   if (!ev) return;
   const mediaUrl = new URL(
