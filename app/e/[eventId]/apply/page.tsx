@@ -8,8 +8,15 @@
 // 実体は components/ApplicationForm.tsx（広告申込と共通）。
 import { useParams } from 'next/navigation';
 import ApplicationForm from '@/components/ApplicationForm';
+import { GaEventOnMount } from '@/components/GaEventOnMount';
+import { MEASUREMENT_EVENTS } from '@/lib/measurement-guide';
 
 export default function ShopApplyPage() {
   const params = useParams<{ eventId: string }>();
-  return <ApplicationForm eventId={params.eventId} flow="shop" />;
+  return (
+    <>
+      <GaEventOnMount name={MEASUREMENT_EVENTS.applyOpen} />
+      <ApplicationForm eventId={params.eventId} flow="shop" />
+    </>
+  );
 }

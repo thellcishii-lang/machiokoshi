@@ -10,6 +10,8 @@ import { listSitePages } from '@/lib/event-site-pages';
 import { listCampaigns } from '@/lib/event-push';
 import { deriveSetupStatus } from '@/lib/event-setup-status';
 import { resolvePublicOrigin } from '@/lib/app-origin';
+import { googleOAuthConfig } from '@/lib/google-measurement';
+import { getGoogleMeasurementConnection } from '@/lib/google-measurement-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +31,10 @@ export async function GET(
     listCampaigns(eventId),
   ]);
 
+  const googleConnection = await getGoogleMeasurementConnection(
+    eventId,
+  ).catch(() => null);
+
   // 応答内のURLには公開 origin を使う（内部ホストを漏らさない）
   const origin = resolvePublicOrigin(request);
   const status = deriveSetupStatus(
@@ -44,6 +50,14 @@ export async function GET(
         .length,
     },
     origin,
+    {
+      available: googleOAuthConfig() !== null,
+      connected: googleConnection !== null,
+      email: googleConnection?.email ?? null,
+      gaPropertyId: googleConnection?.gaPropertyId ?? null,
+      gscVerified: googleConnection?.gscVerified ?? false,
+      needsGaAccount: googleConnection?.needsGaAccount ?? false,
+    },
   );
 
   return NextResponse.json({

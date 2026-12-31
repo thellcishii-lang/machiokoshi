@@ -17,6 +17,14 @@
 
 import type { EventConfig } from './event';
 import type { SiteBlock } from './event-site';
+import {
+  MEASUREMENT_DEPTH_OPTIONS,
+  MEASUREMENT_PROMPT,
+  MEASUREMENT_STEPS,
+  buildMeasurementGuide,
+  type MeasurementGuide,
+  type MeasurementGoogleOAuthStatus,
+} from './measurement-guide';
 
 export type SetupItemStatus = 'done' | 'missing';
 
@@ -55,6 +63,8 @@ export interface SetupStatus {
   progress: { done: number; total: number; requiredDone: number; requiredTotal: number };
   /** 管理人に見せる画面へのリンク（プレビュー・管理画面）。 */
   links: { visitor: string; console: string };
+  /** 公開後の計測（GSC・GA4）の促し文・手順・設定状態。 */
+  measurement: MeasurementGuide;
 }
 
 function hasText(blocks: SiteBlock[]): boolean {
@@ -89,6 +99,7 @@ export function deriveSetupStatus(
   event: EventConfig,
   counts: SetupCounts,
   origin: string,
+  googleOAuth?: MeasurementGoogleOAuthStatus,
 ): SetupStatus {
   const root = origin.replace(/\/+$/, '');
   const hasTopImage =
@@ -274,6 +285,19 @@ export function deriveSetupStatus(
       hint: '独自ドメインを使うか聞いてください。使う場合は AI が候補を提示し、管理人が管理画面の独自ドメイン欄で「申し込み」を押して申請します（AI が勝手に申し込んではいけません）。直行リンクと押すボタンを案内してください。',
     },
     {
+      key: 'measurement',
+      label: '公開後の計測（GSC・GA4）',
+      status:
+        (event.gaMeasurementId ?? null) !== null &&
+        (event.googleSiteVerification ?? null) !== null
+          ? 'done'
+          : 'missing',
+      required: false,
+      via: 'ai',
+      detail: `Google連携 ${googleOAuth?.connected ? `済み（${googleOAuth.email ?? '承認済み'}）` : '未連携'}／GA4 ${(event.gaMeasurementId ?? null) !== null ? '設定済み' : '未設定'}／GSC ${googleOAuth?.gscVerified ? '所有権確認済み' : (event.googleSiteVerification ?? null) !== null ? '確認コード設定済み' : '未設定'}`,
+      hint: `特設サイトの公開（必須項目の完了と最終確認）が済んだら、他の任意項目より先に次の文面で計測設定を促してください:\n${MEASUREMENT_PROMPT}\n計測の深さは「${MEASUREMENT_DEPTH_OPTIONS.map((o) => o.label).join('／')}」の選択肢で「どこまで入れますか」と聞いてください。手順: ${MEASUREMENT_STEPS.join(' ')}`,
+    },
+    {
       key: 'pushDraft',
       label: 'プッシュ下書き',
       status: counts.pushDrafts + counts.pushScheduled > 0 ? 'done' : 'missing',
@@ -304,5 +328,10 @@ export function deriveSetupStatus(
       visitor: `${root}/e/${encodeURIComponent(event.id)}`,
       console: `${root}/event-admin/${encodeURIComponent(event.id)}/settings`,
     },
+    measurement: buildMeasurementGuide({
+      gaMeasurementId: event.gaMeasurementId ?? null,
+      googleSiteVerification: event.googleSiteVerification ?? null,
+      googleOAuth,
+    }),
   };
 }

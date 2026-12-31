@@ -324,6 +324,13 @@ export interface EventConfig {
    */
   gaMeasurementId?: string | null;
   /**
+   * Google Search Console の所有権確認コード（HTMLタグ方式の content）。
+   * 未設定は null。設定するとお客さん画面の head に確認メタタグが出て、
+   * 本家へは /public の googleSiteVerification として渡す（特設サイト側で
+   * 同じタグを出すための契約）。検証は lib/google-search-console.ts。
+   */
+  googleSiteVerification?: string | null;
+  /**
    * 特設サイトのトップ掲載（先頭5枠）課金を有効にするか。管理人が
    * 特設サイト編集画面で設定する。既定オフ。オンの間、参加店は
    * topPlacementPrice の月額を払ってトップに優先表示できる

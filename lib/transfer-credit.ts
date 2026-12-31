@@ -210,7 +210,7 @@ const OPERATOR_PREFIXES = [
   'exhibitor-me', 'exhibitor-password', 'exhibitor-coupons',
   'exhibitor-ai-keys', 'ai-edit-keys', 'ai-edit-logs', 'shop-ad',
   'shop-billings', 'shop-charges', 'shop-coupons', 'shop-profile',
-  'shop-push-requests', 'ads', 'coupons', 'stamps', 'push-requests',
+  'shop-push-requests', 'ads', 'coupons', 'stamps', 'push-requests', 'google-measurement',
   'social-queue', 'social-queue-keys', 'top-placement', 'custom-domain',
   'end',
 ];

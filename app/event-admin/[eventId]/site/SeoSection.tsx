@@ -140,10 +140,28 @@ const errorTextStyle: React.CSSProperties = {
 
 type ItemKey = 'title' | 'description' | 'keywords';
 
+interface GoogleMeasurementStatus {
+  available: boolean;
+  connected: boolean;
+  connection: {
+    email: string | null;
+    gaMeasurementId: string | null;
+    gscVerified: boolean;
+    needsGaAccount: boolean;
+    steps: Array<{
+      key: string;
+      label: string;
+      status: 'done' | 'pending' | 'failed' | 'skipped';
+      detail: string;
+    }>;
+  } | null;
+}
+
 interface SiteSeoResponse {
   seo: SiteSeo;
   auto: AutoSiteSeo;
   gaMeasurementId: string | null;
+  googleSiteVerification: string | null;
 }
 
 const MAX_LENGTH: Record<ItemKey, number> = {
@@ -184,6 +202,16 @@ export function SeoSection({
   const [gaBusy, setGaBusy] = useState(false);
   const [gaFeedback, setGaFeedback] = useState('');
   const [gaError, setGaError] = useState('');
+  const [gscStored, setGscStored] = useState<string | null>(null);
+  const [gscDraft, setGscDraft] = useState('');
+  const [gscBusy, setGscBusy] = useState(false);
+  const [gscFeedback, setGscFeedback] = useState('');
+  const [gscError, setGscError] = useState('');
+  const [googleStatus, setGoogleStatus] =
+    useState<GoogleMeasurementStatus | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleError, setGoogleError] = useState('');
+  const [googleNotice, setGoogleNotice] = useState('');
 
   const applyResponse = useCallback((data: SiteSeoResponse) => {
     setStored(data.seo);
@@ -195,6 +223,8 @@ export function SeoSection({
     });
     setGaStored(data.gaMeasurementId ?? null);
     setGaDraft(data.gaMeasurementId ?? '');
+    setGscStored(data.googleSiteVerification ?? null);
+    setGscDraft(data.googleSiteVerification ?? '');
   }, []);
 
   const load = useCallback(async () => {
@@ -210,9 +240,80 @@ export function SeoSection({
     }
   }, [callApi, eventId, applyResponse]);
 
+  const loadGoogle = useCallback(async () => {
+    try {
+      const data = (await callApi(
+        `/api/events/${eventId}/google-measurement`,
+      )) as GoogleMeasurementStatus;
+      setGoogleStatus(data);
+    } catch {
+      setGoogleStatus(null);
+    }
+  }, [callApi, eventId]);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadGoogle();
+    const result = new URLSearchParams(window.location.search).get(
+      'googleMeasurement',
+    );
+    if (result === 'done') {
+      setGoogleNotice(adminText(locale, 'siteGoogleConnectDone'));
+    } else if (result === 'error') {
+      setGoogleError(adminText(locale, 'siteGoogleConnectError'));
+    }
+  }, [load, loadGoogle, locale]);
+
+  const connectGoogle = useCallback(async () => {
+    setGoogleBusy(true);
+    setGoogleError('');
+    try {
+      const data = (await callApi(
+        `/api/events/${eventId}/google-measurement/connect`,
+        { method: 'POST' },
+      )) as { url: string };
+      window.location.href = data.url;
+    } catch (e) {
+      setGoogleError(
+        e instanceof Error ? e.message : '連携の開始に失敗しました',
+      );
+      setGoogleBusy(false);
+    }
+  }, [callApi, eventId]);
+
+  const runGoogleSetup = useCallback(async () => {
+    setGoogleBusy(true);
+    setGoogleError('');
+    try {
+      await callApi(`/api/events/${eventId}/google-measurement/setup`, {
+        method: 'POST',
+      });
+      await Promise.all([loadGoogle(), load()]);
+    } catch (e) {
+      setGoogleError(
+        e instanceof Error ? e.message : '設定の実行に失敗しました',
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  }, [callApi, eventId, loadGoogle, load]);
+
+  const disconnectGoogle = useCallback(async () => {
+    setGoogleBusy(true);
+    setGoogleError('');
+    try {
+      await callApi(`/api/events/${eventId}/google-measurement`, {
+        method: 'DELETE',
+      });
+      await loadGoogle();
+    } catch (e) {
+      setGoogleError(
+        e instanceof Error ? e.message : '連携の解除に失敗しました',
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  }, [callApi, eventId, loadGoogle]);
 
   const saveItem = useCallback(
     async (item: ItemKey, value: string | null) => {
@@ -257,6 +358,27 @@ export function SeoSection({
         setGaError(e instanceof Error ? e.message : '保存に失敗しました');
       } finally {
         setGaBusy(false);
+      }
+    },
+    [callApi, eventId, applyResponse, locale],
+  );
+
+  const saveGsc = useCallback(
+    async (value: string | null) => {
+      setGscBusy(true);
+      setGscError('');
+      setGscFeedback('');
+      try {
+        const data = (await callApi(`/api/events/${eventId}/site-seo`, {
+          method: 'PUT',
+          body: JSON.stringify({ googleSiteVerification: value }),
+        })) as SiteSeoResponse;
+        applyResponse(data);
+        setGscFeedback(adminText(locale, 'savedMessage'));
+      } catch (e) {
+        setGscError(e instanceof Error ? e.message : '保存に失敗しました');
+      } finally {
+        setGscBusy(false);
       }
     },
     [callApi, eventId, applyResponse, locale],
@@ -355,6 +477,83 @@ export function SeoSection({
             adminText(locale, 'siteSeoKeywordsLabel'),
             adminText(locale, 'siteSeoKeywordsNote'),
           )}
+          {googleStatus?.available && (
+            <div style={itemBoxStyle}>
+              <p style={itemTitleStyle}>
+                {adminText(locale, 'siteGoogleConnectLabel')}
+                {googleStatus.connected ? (
+                  <span style={editedBadgeStyle}>
+                    {adminText(locale, 'siteGoogleConnectedBadge')}
+                  </span>
+                ) : (
+                  <span style={badgeStyle}>
+                    {adminText(locale, 'siteGaUnsetBadge')}
+                  </span>
+                )}
+              </p>
+              <p style={noteTextStyle}>
+                {adminText(locale, 'siteGoogleConnectNote')}
+              </p>
+              {googleStatus.connection?.email && (
+                <p style={noteTextStyle}>
+                  {googleStatus.connection.email}
+                </p>
+              )}
+              {googleStatus.connection?.steps.map((step) => (
+                <p key={step.key} style={noteTextStyle}>
+                  {step.status === 'done'
+                    ? '✓'
+                    : step.status === 'pending'
+                      ? '…'
+                      : '✗'}{' '}
+                  {step.label}: {step.detail}
+                </p>
+              ))}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  marginTop: 14,
+                  flexWrap: 'wrap',
+                }}
+              >
+                {!googleStatus.connected && (
+                  <button
+                    type="button"
+                    style={primaryButtonStyle}
+                    disabled={googleBusy}
+                    onClick={() => void connectGoogle()}
+                  >
+                    {adminText(locale, 'siteGoogleConnectButton')}
+                  </button>
+                )}
+                {googleStatus.connected && (
+                  <>
+                    <button
+                      type="button"
+                      style={primaryButtonStyle}
+                      disabled={googleBusy}
+                      onClick={() => void runGoogleSetup()}
+                    >
+                      {adminText(locale, 'siteGoogleSetupRun')}
+                    </button>
+                    <button
+                      type="button"
+                      style={dangerButtonStyle}
+                      disabled={googleBusy}
+                      onClick={() => void disconnectGoogle()}
+                    >
+                      {adminText(locale, 'siteGoogleDisconnect')}
+                    </button>
+                  </>
+                )}
+              </div>
+              {googleError && <p style={errorTextStyle}>{googleError}</p>}
+              {googleNotice && (
+                <p style={adminFeedbackStyle}>{googleNotice}</p>
+              )}
+            </div>
+          )}
           <div style={itemBoxStyle}>
             <p style={itemTitleStyle}>
               {adminText(locale, 'siteGaLabel')}
@@ -400,6 +599,52 @@ export function SeoSection({
             </div>
             {gaError && <p style={errorTextStyle}>{gaError}</p>}
             {gaFeedback && <p style={adminFeedbackStyle}>{gaFeedback}</p>}
+          </div>
+          <div style={itemBoxStyle}>
+            <p style={itemTitleStyle}>
+              {adminText(locale, 'siteGscLabel')}
+              {gscStored === null ? (
+                <span style={badgeStyle}>
+                  {adminText(locale, 'siteGaUnsetBadge')}
+                </span>
+              ) : (
+                <span style={editedBadgeStyle}>
+                  {adminText(locale, 'siteLegalEditedBadge')}
+                </span>
+              )}
+            </p>
+            <input
+              style={{ ...inputStyle, marginTop: 12 }}
+              type="text"
+              value={gscDraft}
+              placeholder="google-site-verification の content の値"
+              onChange={(e) => setGscDraft(e.target.value)}
+            />
+            <p style={noteTextStyle}>{adminText(locale, 'siteGscNote')}</p>
+            <div
+              style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}
+            >
+              <button
+                type="button"
+                style={primaryButtonStyle}
+                disabled={gscBusy}
+                onClick={() => void saveGsc(gscDraft)}
+              >
+                {adminText(locale, 'saveButton')}
+              </button>
+              {gscStored !== null && (
+                <button
+                  type="button"
+                  style={dangerButtonStyle}
+                  disabled={gscBusy}
+                  onClick={() => void saveGsc(null)}
+                >
+                  {adminText(locale, 'siteGaClear')}
+                </button>
+              )}
+            </div>
+            {gscError && <p style={errorTextStyle}>{gscError}</p>}
+            {gscFeedback && <p style={adminFeedbackStyle}>{gscFeedback}</p>}
           </div>
         </>
       )}
