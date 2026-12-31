@@ -12,7 +12,8 @@ describe('measurement guide', () => {
   it('促し文にGSC・GA4と連携の説明が入る', () => {
     expect(MEASUREMENT_PROMPT).toContain('GSCの設定');
     expect(MEASUREMENT_PROMPT).toContain('GA4');
-    expect(MEASUREMENT_PROMPT).toContain('一緒に進めて行きましょう');
+    expect(MEASUREMENT_PROMPT).toContain('Googleと連携する');
+    expect(MEASUREMENT_PROMPT).toContain('許可していただくだけ');
     expect(MEASUREMENT_PROMPT).toContain('敏腕エンジニア');
   });
   it('深さの選択肢に行動イベントが入る', () => {

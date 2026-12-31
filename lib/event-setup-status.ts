@@ -23,6 +23,7 @@ import {
   MEASUREMENT_STEPS,
   buildMeasurementGuide,
   type MeasurementGuide,
+  type MeasurementGoogleOAuthStatus,
 } from './measurement-guide';
 
 export type SetupItemStatus = 'done' | 'missing';
@@ -98,6 +99,7 @@ export function deriveSetupStatus(
   event: EventConfig,
   counts: SetupCounts,
   origin: string,
+  googleOAuth?: MeasurementGoogleOAuthStatus,
 ): SetupStatus {
   const root = origin.replace(/\/+$/, '');
   const hasTopImage =
@@ -292,7 +294,7 @@ export function deriveSetupStatus(
           : 'missing',
       required: false,
       via: 'ai',
-      detail: `GA4 ${(event.gaMeasurementId ?? null) !== null ? '設定済み' : '未設定'}／GSC ${(event.googleSiteVerification ?? null) !== null ? '確認コード設定済み' : '未設定'}`,
+      detail: `Google連携 ${googleOAuth?.connected ? `済み（${googleOAuth.email ?? '承認済み'}）` : '未連携'}／GA4 ${(event.gaMeasurementId ?? null) !== null ? '設定済み' : '未設定'}／GSC ${googleOAuth?.gscVerified ? '所有権確認済み' : (event.googleSiteVerification ?? null) !== null ? '確認コード設定済み' : '未設定'}`,
       hint: `特設サイトの公開（必須項目の完了と最終確認）が済んだら、他の任意項目より先に次の文面で計測設定を促してください:\n${MEASUREMENT_PROMPT}\n計測の深さは「${MEASUREMENT_DEPTH_OPTIONS.map((o) => o.label).join('／')}」の選択肢で「どこまで入れますか」と聞いてください。手順: ${MEASUREMENT_STEPS.join(' ')}`,
     },
     {
@@ -329,6 +331,7 @@ export function deriveSetupStatus(
     measurement: buildMeasurementGuide({
       gaMeasurementId: event.gaMeasurementId ?? null,
       googleSiteVerification: event.googleSiteVerification ?? null,
+      googleOAuth,
     }),
   };
 }

@@ -25,6 +25,8 @@ export function aiEditEndpoints(origin: string, eventId: string) {
   return {
     summary: base,
     setupStatus: `${base}/setup-status`,
+    measurementSetup: `${base}/measurement-setup`,
+    measurementReport: `${base}/measurement-report`,
     images: `${base}/images`,
     siteSettings: `${base}/site-settings`,
     sitePreviewPublish: `${base}/site-preview/publish`,
@@ -105,14 +107,13 @@ export function buildAiEditGuide(origin: string): string {
 
 > 公開したら、まずは、Googleに見つけてもらえるようにGSCの設定をします。また、サイトの来訪者の動向を見るのにGA4も入れるとより細やかな来訪者の動向がわかるようになります。
 >
-> 登録はそちらでやる必要があるのですが、一緒に進めて行きましょう。登録出来たら、わたしと連携してくれたら、後はわたしが必要な設定などを致します。敏腕エンジニアのような高度な解析も出来るようになります。
+> 連携は、管理画面の「Googleと連携する」ボタンを押して、Googleの承認画面で許可していただくだけです。登録や細かな設定は、後はわたしが必要な設定などを致します。敏腕エンジニアのような高度な解析も出来るようになります。
 
 - **計測の深さを聞いてください。**「問い合わせの画面を開いた、予約ページを開いた、申し込み画面まで来た、という人の動向まで分かる形にも出来ます。そういう動きが無ければサイトの見直しが必要だと分かります。どこまで入れますか」と、基本（来訪者数・流入元）／行動まで（inquiry_open・reservation_open・signup_open・apply_open）／完了まで（inquiry_submit・signup_submit・coupon_claim）の選択肢で聞いてください。普通の人は、サイトを作れてもこの細かな設定は分かりません。こちらから提案するのが仕事です。
-- **GSC（Google Search Console）**: 登録は管理人本人しかできません。search.google.com/search-console で特設サイトのURLのプロパティ追加を1手順ずつ案内し、所有権確認は「HTMLタグ」方式を選んでもらってください。表示されたメタタグ（または content の値）をチャットで受け取り、site-settings の \`googleSiteVerification\` に保存してから、管理人に「確認」を押してもらってください。確認できたらサイトマップ送信まで案内してください。
-- **GA4（Google アナリティクス）**: analytics.google.com でプロパティとウェブデータストリームの作成を1手順ずつ案内し、測定 ID（\`G-XXXXXXXXXX\`）をチャットで受け取って site-settings の \`gaMeasurementId\` に保存してください。保存した時点で計測が始まります。
-- **連携と細かな設定**: 管理人に、GSC・GA4 の数字を AI が読める形にしてもらってください（画面共有・スクリーンショット・エクスポート、または AI が直接ログインできる環境ならその連携）。連携できたら、キーイベントの印付け・カスタムディメンション・内部トラフィック除外など細かな設定は AI が案内・実施してください。繋ぐだけでは足りません。中の設定まで含めて、知りたいことが分かる形にしてください。
-- **運用**: 「昨日は申し込み画面まで何人来ましたか」のような問いに、24時間・7日・28日・3か月の複数時間軸とページ別・流入元別で答えてください。問い合わせ・予約・申し込み画面を開く動きが無ければ、サイトの見直しが必要だと具体的に提案してください。
-- 管理人が「後で」と言ったら無理に進めず、次回接続時に改めて促してください。測定 ID や確認コードは管理人から受け取った値だけを使い、推測しないでください。
+- **連携は Google OAuth です。**管理人に、管理画面の特設サイト編集「SEO設定」にある「Googleと連携する」ボタンを押してもらい、Google の承認画面で許可してもらってください。管理人の操作はそれだけです。GSC のプロパティ追加・所有権確認・サイトマップ送信、GA4 のプロパティとデータストリーム作成・測定IDの保存・キーイベント登録は、承認後にシステムが自動で行います。測定IDや確認コードをチャットで受け取る必要はありませんし、推測もしないでください。
+- **承認後の確認と続き**: measurement-setup（GET）で連携状態と各手順の結果を確認してください。未完了の手順（所有権確認の反映待ちなど）が残っていたら measurement-setup（POST）で設定を再実行してください。GAアカウント自体が無い場合だけ、管理人に analytics.google.com でアカウントを1つ作ってもらう案内を1手順ずつ行い、作成後に再実行してください。
+- **運用**: 数字は measurement-report?days=1|7|28|90 で読めます。「昨日は申し込み画面まで何人来ましたか」のような問いに、24時間・7日・28日・3か月の複数時間軸とページ別・流入元別で答えてください。問い合わせ・予約・申し込み画面を開く動きが無ければ、サイトの見直しが必要だと具体的に提案してください。繋ぐだけでは足りません。中の設定まで含めて、知りたいことが分かる形にしてください。
+- 管理人が「後で」と言ったら無理に進めず、次回接続時に改めて促してください。測定 ID や確認コードは連携で自動保存される値だけを使い、推測しないでください。
 
 ## できること（エンドポイント）
 
@@ -120,6 +121,8 @@ export function buildAiEditGuide(origin: string): string {
 |---|---|
 | プロジェクトの現状まとめ | GET ${ep.summary} |
 | セットアップ状況（ガイド付きセットアップ用） | GET ${ep.setupStatus} |
+| GSC・GA4連携の状態／自動設定の実行 | GET / POST ${ep.measurementSetup} |
+| GSC・GA4レポート（days=1\|7\|28\|90） | GET ${ep.measurementReport} |
 | 画像のアップロード | POST ${ep.images} |
 | サイト表示設定の取得・更新 | GET / PUT ${ep.siteSettings} |
 | プレビュー下書きの本番反映（確認必須） | POST ${ep.sitePreviewPublish} |
