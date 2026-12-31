@@ -6740,6 +6740,18 @@ export const ADMIN_TEXT = {
     zh: '恢复未设置',
     ko: '미설정으로 되돌리기',
   },
+  siteGscLabel: {
+    ja: 'Google Search Console確認コード',
+    en: 'Google Search Console verification code',
+    zh: 'Google Search Console 验证代码',
+    ko: 'Google Search Console 확인 코드',
+  },
+  siteGscNote: {
+    ja: 'Search Consoleで所有権確認（HTMLタグ方式）を選ぶと表示される確認コード（メタタグ全体でも可）を入れると、確認用タグが出ます。公開後は、連携したAIがGSC・GA4の設定を案内します。',
+    en: 'Enter the verification code shown by Search Console (HTML tag method; the whole meta tag is fine) to output the verification tag. After publishing, your connected AI guides GSC and GA4 setup.',
+    zh: '输入 Search Console 所有权验证（HTML 标记方式）显示的验证代码（也可粘贴整个 meta 标记），即可输出验证标记。发布后，连接的 AI 会引导 GSC 与 GA4 设置。',
+    ko: 'Search Console 소유권 확인(HTML 태그 방식)에서 표시되는 확인 코드(메타 태그 전체도 가능)를 입력하면 확인 태그가 출력됩니다. 공개 후에는 연결한 AI가 GSC·GA4 설정을 안내합니다.',
+  },
   loginBonusSettingsTitle: {
     ja: 'ログインボーナス設定',
     en: 'Login bonus settings',

@@ -27,6 +27,8 @@ import type { MemberFriendViewItem } from '@/components/MemberFriendsPanel';
 import { MemberFriendAddBand } from '@/components/MemberFriendAddBand';
 import { syncAppBadge } from '@/lib/app-badge';
 import { SiteViewer } from '@/components/SiteViewer';
+import { GaEventOnMount } from '@/components/GaEventOnMount';
+import { MEASUREMENT_EVENTS } from '@/lib/measurement-guide';
 import {
   specialSiteUrl,
   useEmbeddedView,
@@ -524,7 +526,8 @@ export default function ChatHomePage() {
     summary !== null && rows.length === 0;
 
   return (
-    <main style={hubContainerStyle}>
+    <>
+      <GaEventOnMount name={MEASUREMENT_EVENTS.inquiryOpen} />    <main style={hubContainerStyle}>
       <div
         style={{
           display: 'flex',
@@ -1018,5 +1021,6 @@ export default function ChatHomePage() {
         />
       )}
     </main>
+    </>
   );
 }

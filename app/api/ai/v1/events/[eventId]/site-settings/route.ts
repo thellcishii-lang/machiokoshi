@@ -66,6 +66,7 @@ import {
   type SiteSeo,
 } from '@/lib/event-site-seo';
 import { normalizeGaMeasurementId } from '@/lib/google-analytics';
+import { normalizeGoogleSiteVerification } from '@/lib/google-search-console';
 import {
   getSitePreviewRecord,
   mergeDraftOverEvent,
@@ -128,6 +129,7 @@ export async function GET(
     // GA4 測定 ID（未設定は null = 計測しない。本番だけの設定で、
     // プレビュー下書きには入らない）
     gaMeasurementId: guard.event.gaMeasurementId ?? null,
+    googleSiteVerification: guard.event.googleSiteVerification ?? null,
     ...(target === 'preview' ? { target: 'preview', hasDraft } : {}),
   });
 }
@@ -167,6 +169,7 @@ export async function PUT(
   // GA 測定 ID は gaMeasurementId を含めた場合だけ更新する（本番だけ。
   // プレビュー下書きの対象外なので、preview 指定で送られたら断る）。
   let gaAfter: string | null | undefined;
+  let gscAfter: string | null | undefined;
   try {
     next = {
       siteDescription: normalizeSiteDescription(body.siteDescription),
@@ -260,6 +263,17 @@ export async function PUT(
       gaAfter = normalizeGaMeasurementId(body.gaMeasurementId);
       seoPatch.gaMeasurementId = gaAfter;
     }
+    if (body.googleSiteVerification !== undefined) {
+      if (target === 'preview') {
+        throw new Error(
+          'googleSiteVerification は本番だけの設定です。target を省略して送ってください。',
+        );
+      }
+      gscAfter = normalizeGoogleSiteVerification(
+        body.googleSiteVerification,
+      );
+      seoPatch.googleSiteVerification = gscAfter;
+    }
   } catch (error) {
     return NextResponse.json(
       {
@@ -302,6 +316,16 @@ export async function PUT(
   }
   if (seoAfter) {
     changes.push(...summarizeSiteSeoDiff(buildSiteSeo(base), seoAfter));
+  }
+  if (
+    gscAfter !== undefined &&
+    gscAfter !== (base.googleSiteVerification ?? null)
+  ) {
+    changes.push(
+      gscAfter
+        ? 'Google Search Consoleの確認コードを設定しました'
+        : 'Google Search Consoleの確認コードを未設定に戻しました',
+    );
   }
   if (gaAfter !== undefined && gaAfter !== (base.gaMeasurementId ?? null)) {
     changes.push(
@@ -353,6 +377,10 @@ export async function PUT(
     seo: seoAfter ?? buildSiteSeo(base),
     gaMeasurementId:
       gaAfter !== undefined ? gaAfter : (guard.event.gaMeasurementId ?? null),
+    googleSiteVerification:
+      gscAfter !== undefined
+        ? gscAfter
+        : (guard.event.googleSiteVerification ?? null),
     summary,
     ...(target === 'preview' ? { target: 'preview' } : {}),
   });

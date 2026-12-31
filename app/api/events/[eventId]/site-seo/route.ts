@@ -19,6 +19,7 @@ import {
   type SiteSeo,
 } from '@/lib/event-site-seo';
 import { normalizeGaMeasurementId } from '@/lib/google-analytics';
+import { normalizeGoogleSiteVerification } from '@/lib/google-search-console';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,8 @@ interface SiteSeoResponse {
   seo: SiteSeo;
   /** GA4 測定 ID（未設定は null = 計測しない） */
   gaMeasurementId: string | null;
+  /** GSC 所有権確認コード（未設定は null） */
+  googleSiteVerification: string | null;
   /** 未設定の項目に使われる自動生成の文面（編集画面の初期値・AI編集と共通） */
   auto: AutoSiteSeo;
 }
@@ -39,10 +42,12 @@ function buildResponse(event: {
   siteSeoDescription: string | null;
   siteSeoKeywords: string | null;
   gaMeasurementId?: string | null;
+  googleSiteVerification?: string | null;
 }): SiteSeoResponse {
   return {
     seo: buildSiteSeo(event),
     gaMeasurementId: event.gaMeasurementId ?? null,
+    googleSiteVerification: event.googleSiteVerification ?? null,
     auto: generateAutoSiteSeo(event),
   };
 }
@@ -91,6 +96,11 @@ export async function PUT(
     if ('gaMeasurementId' in body) {
       patch.gaMeasurementId = normalizeGaMeasurementId(body.gaMeasurementId);
     }
+    if ('googleSiteVerification' in body) {
+      patch.googleSiteVerification = normalizeGoogleSiteVerification(
+        body.googleSiteVerification,
+      );
+    }
   } catch (error) {
     return NextResponse.json(
       {
@@ -125,6 +135,10 @@ export async function PUT(
         patch.gaMeasurementId !== undefined
           ? patch.gaMeasurementId
           : (guard.event.gaMeasurementId ?? null),
+      googleSiteVerification:
+        patch.googleSiteVerification !== undefined
+          ? patch.googleSiteVerification
+          : (guard.event.googleSiteVerification ?? null),
     }),
   );
 }

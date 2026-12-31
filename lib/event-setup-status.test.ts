@@ -203,6 +203,8 @@ describe('deriveSetupStatus', () => {
         shopMonthlyPrice: 0,
         customDomainHostname: 'curry.example.jp',
         customDomainStatus: 'active',
+        gaMeasurementId: 'G-ABC123XYZ',
+        googleSiteVerification: 'abcDEF123_-xyz',
       }),
       {
         shops: 1,

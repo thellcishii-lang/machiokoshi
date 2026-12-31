@@ -215,6 +215,7 @@ describe('GET /api/ai/v1/events/[eventId]/site-settings', () => {
       ...BASE_SETTINGS,
       seo: { title: null, description: null, keywords: null },
       gaMeasurementId: null,
+      googleSiteVerification: null,
       seoAuto: {
         title: 'テストプロジェクト｜町おこし特設サイト',
         description:

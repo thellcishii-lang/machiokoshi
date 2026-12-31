@@ -173,6 +173,7 @@ export async function GET(
       // 特設サイト側で同じ ID のタグを出すための契約。お客さん画面側は
       // 町おこし自身がタグを出す）
       gaMeasurementId: event.gaMeasurementId ?? null,
+      googleSiteVerification: event.googleSiteVerification ?? null,
       // チャットの出し方（マスター・表示・機能オンオフ）。
       // お客さんアプリは visible（アプリ表示）の間だけチャット
       // タイルとフローティングボタンを出し、特設サイト（本家）は

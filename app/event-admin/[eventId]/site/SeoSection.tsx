@@ -144,6 +144,7 @@ interface SiteSeoResponse {
   seo: SiteSeo;
   auto: AutoSiteSeo;
   gaMeasurementId: string | null;
+  googleSiteVerification: string | null;
 }
 
 const MAX_LENGTH: Record<ItemKey, number> = {
@@ -184,6 +185,11 @@ export function SeoSection({
   const [gaBusy, setGaBusy] = useState(false);
   const [gaFeedback, setGaFeedback] = useState('');
   const [gaError, setGaError] = useState('');
+  const [gscStored, setGscStored] = useState<string | null>(null);
+  const [gscDraft, setGscDraft] = useState('');
+  const [gscBusy, setGscBusy] = useState(false);
+  const [gscFeedback, setGscFeedback] = useState('');
+  const [gscError, setGscError] = useState('');
 
   const applyResponse = useCallback((data: SiteSeoResponse) => {
     setStored(data.seo);
@@ -195,6 +201,8 @@ export function SeoSection({
     });
     setGaStored(data.gaMeasurementId ?? null);
     setGaDraft(data.gaMeasurementId ?? '');
+    setGscStored(data.googleSiteVerification ?? null);
+    setGscDraft(data.googleSiteVerification ?? '');
   }, []);
 
   const load = useCallback(async () => {
@@ -257,6 +265,27 @@ export function SeoSection({
         setGaError(e instanceof Error ? e.message : '保存に失敗しました');
       } finally {
         setGaBusy(false);
+      }
+    },
+    [callApi, eventId, applyResponse, locale],
+  );
+
+  const saveGsc = useCallback(
+    async (value: string | null) => {
+      setGscBusy(true);
+      setGscError('');
+      setGscFeedback('');
+      try {
+        const data = (await callApi(`/api/events/${eventId}/site-seo`, {
+          method: 'PUT',
+          body: JSON.stringify({ googleSiteVerification: value }),
+        })) as SiteSeoResponse;
+        applyResponse(data);
+        setGscFeedback(adminText(locale, 'savedMessage'));
+      } catch (e) {
+        setGscError(e instanceof Error ? e.message : '保存に失敗しました');
+      } finally {
+        setGscBusy(false);
       }
     },
     [callApi, eventId, applyResponse, locale],
@@ -400,6 +429,52 @@ export function SeoSection({
             </div>
             {gaError && <p style={errorTextStyle}>{gaError}</p>}
             {gaFeedback && <p style={adminFeedbackStyle}>{gaFeedback}</p>}
+          </div>
+          <div style={itemBoxStyle}>
+            <p style={itemTitleStyle}>
+              {adminText(locale, 'siteGscLabel')}
+              {gscStored === null ? (
+                <span style={badgeStyle}>
+                  {adminText(locale, 'siteGaUnsetBadge')}
+                </span>
+              ) : (
+                <span style={editedBadgeStyle}>
+                  {adminText(locale, 'siteLegalEditedBadge')}
+                </span>
+              )}
+            </p>
+            <input
+              style={{ ...inputStyle, marginTop: 12 }}
+              type="text"
+              value={gscDraft}
+              placeholder="google-site-verification の content の値"
+              onChange={(e) => setGscDraft(e.target.value)}
+            />
+            <p style={noteTextStyle}>{adminText(locale, 'siteGscNote')}</p>
+            <div
+              style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}
+            >
+              <button
+                type="button"
+                style={primaryButtonStyle}
+                disabled={gscBusy}
+                onClick={() => void saveGsc(gscDraft)}
+              >
+                {adminText(locale, 'saveButton')}
+              </button>
+              {gscStored !== null && (
+                <button
+                  type="button"
+                  style={dangerButtonStyle}
+                  disabled={gscBusy}
+                  onClick={() => void saveGsc(null)}
+                >
+                  {adminText(locale, 'siteGaClear')}
+                </button>
+              )}
+            </div>
+            {gscError && <p style={errorTextStyle}>{gscError}</p>}
+            {gscFeedback && <p style={adminFeedbackStyle}>{gscFeedback}</p>}
           </div>
         </>
       )}
